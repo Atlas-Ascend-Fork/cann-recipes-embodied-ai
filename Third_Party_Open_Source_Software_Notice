@@ -3096,3 +3096,43 @@ Full License Text: Please see above.
 The upstream submodule pins Unitree SDK2 at commit
 65e19c625b76b697f94e0b953e296ecc0ce7b4a1. Its upstream license is retained
 inside the nested submodule.
+
+
+Software: TinyAstral
+Official Repository: https://github.com/Garfield-kh/TinyAstral
+Usage: manipulation/tinyastral sample; cloned by setup.sh and pinned to commit e2c64d95f74fe6bfebf4895a2d8d25f5396a8141 (not redistributed in this repository)
+Copyright Notice:
+Copyright 2026 Kehong Gong and the TinyAstral authors
+License: Apache License V2.0
+Full License Text: Please see above.
+
+
+Software: TinyAstral student weights (TinyAstral-0.8B / 2B / 4B)
+Official Repository: https://huggingface.co/kehong/TinyAstral-weights
+Usage: manipulation/tinyastral sample; downloaded by the user from Hugging Face (not redistributed in this repository)
+Copyright Notice:
+Copyright 2026 Kehong Gong and the TinyAstral authors
+The weights are not for commercial use and are not allowed to be used for commercial purposes.
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)
+Full License Text:
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+
+Software: SGLang (Ascend container image)
+Official Repository: https://github.com/sgl-project/sglang
+Usage: manipulation/tinyastral sample; container image quay.io/ascend/sglang:v0.5.19-cann9.0.0-910b@sha256:19beb175fe8b5a636a14c0f8a95aa92686a36e09b826f214be476b2ae22e7188 (SGLang v0.5.19) pulled by the user (not redistributed in this repository)
+Copyright Notice:
+Copyright 2023-2024 SGLang Team
+License: Apache License V2.0
+Full License Text: Please see above.
+Other components shipped in the image are governed by their own licenses.
+
+
+Software: SAM 3
+Official Repository: https://github.com/facebookresearch/sam3
+Usage: manipulation/tinyastral sample; source checked out by the user at commit 967fdd651f71ca14949122fed4c918a778ca9334, weights facebook/sam3 downloaded by the user after access is granted on Hugging Face (gated model; neither code nor weights are redistributed in this repository)
+Copyright Notice:
+Copyright (c) Meta Platforms, Inc. and affiliates. All Rights Reserved
+License: SAM License
+Full License Text:
+https://github.com/facebookresearch/sam3/blob/main/LICENSE

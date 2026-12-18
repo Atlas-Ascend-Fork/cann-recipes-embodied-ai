@@ -1,6 +1,8 @@
 # CANN Recipes for Embodied Intelligence
 
 ## 🚀 Latest News
+
+- [2026/11] TinyAstral 具身操作智能体在昇腾 Atlas A2 上新增[推理样例](manipulation/tinyastral/README.md)，0.8B–4B 的规划模型由 SGLang 昇腾后端部署、SAM3 感知服务基于 torch_npu 运行，harness 通过两个 HTTP 接口接入，权重无需转换，样例已开源。
 - [2026/11] Cosmos3 在昇腾 Atlas A2/A3 上支持文生视频（T2V），并新增文本生图（T2I）和带音轨的文生视频（T2VS），运行命令与生成样例见[推理指南](world_model/cosmos3/README.md)。
 - [2026/11] 腾讯混元 HY-Embodied-0.5-X 新增 Atlas A2/A3 单卡 BF16 [图文推理与 EmbSpatial-Bench 评测样例](manipulation/hy-embodied-0.5-x/infer_with_torch/README.md)，支持 direct/thinking 和串行批量输入。
   现有 `torch.nn.GELU` 基线在 Atlas A3、BF16、单样本条件下，EmbSpatial-Bench 全量 Accuracy 为 **83.0495%**（3,640 题），平均吞吐为 **21.55 token/s**。
@@ -111,6 +113,8 @@ flowchart TB
 | **Fast-VLA** | | | | |
 | [训练](manipulation/fastvla/README.md) | Atlas A2 | 训练 | 冻结 4B 视觉语言模型的首帧 KV 作为任务记忆，只训练轻量在线执行器，支持单卡与 HCCL 多卡训练，上游源码按固定 commit 拉取。 | **0.848 s/step** (单卡 batch 32，LIBERO 配置) |
 | [在线推理](manipulation/fastvla/README.md) | Atlas A2 | 在线推理 | 每回合只预填充一次，执行器一次前向输出整个动作块，对接 LIBERO 闭环评测，权重无需转换。 | **9.078 ms/step** (LIBERO 摊销) |
+| **TinyAstral** | | | | |
+| [在线推理](manipulation/tinyastral/README.md) | Atlas A2 | 在线推理 | 0.8B–4B 规划模型由 SGLang 昇腾后端部署，SAM3 感知服务基于 torch_npu 运行，对接 TinyAstral harness 的评测与真机闭环，上游源码按固定 commit 拉取，权重无需转换。 | - |
 
 ### 世界模型 (World Model)
 
@@ -260,6 +264,7 @@ flowchart TB
 │   ├─smolvla                                   # SmolVLA模型样例
 │   │   └─train                                 # SmolVLA模型训练样例
 │   ├─Isaac-GR00T                               # Isaac-GR00T N1.6模型样例
+│   ├─tinyastral                                # TinyAstral具身操作智能体推理样例
 │   └─spirit-v1.5                               # Spirit v1.5模型样例
 │       └─infer_with_torch
 ├─world_model                                   # 世界模型目录
