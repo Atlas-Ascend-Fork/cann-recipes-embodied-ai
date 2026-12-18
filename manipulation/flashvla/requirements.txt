@@ -1,0 +1,10 @@
+# Install matching torch/torch-npu separately from the Ascend distribution.
+# CPU preprocessing dependencies; full tested constraints are in constraints.txt.
+lerobot[smolvla]==0.5.1
+transformers==5.3.0
+numpy==2.2.6
+safetensors==0.8.0
+huggingface-hub==1.30.0
+pyarrow==26.0.0
+pillow==12.3.0
+h5py==3.16.0

@@ -2,6 +2,7 @@
 
 ## 🚀 Latest News
 
+- [2026/12] FlashVLA π0.5 LIBERO 已支持在单张 Ascend 910B3 上执行原生 BF16 流式动作推理，提供[固定输入回放样例](manipulation/flashvla/README.md)。
 - [2026/11] TinyAstral 具身操作智能体在昇腾 Atlas A2 上新增[推理样例](manipulation/tinyastral/README.md)，0.8B–4B 的规划模型由 SGLang 昇腾后端部署、SAM3 感知服务基于 torch_npu 运行，harness 通过两个 HTTP 接口接入，权重无需转换，样例已开源。
 - [2026/11] Cosmos3 在昇腾 Atlas A2/A3 上支持文生视频（T2V），并新增文本生图（T2I）和带音轨的文生视频（T2VS），运行命令与生成样例见[推理指南](world_model/cosmos3/README.md)。
 - [2026/11] 腾讯混元 HY-Embodied-0.5-X 新增 Atlas A2/A3 单卡 BF16 [图文推理与 EmbSpatial-Bench 评测样例](manipulation/hy-embodied-0.5-x/infer_with_torch/README.md)，支持 direct/thinking 和串行批量输入。
@@ -92,6 +93,8 @@ flowchart TB
 | [在线推理](manipulation/pi05/infer_with_torch/README.md) | Ascend 310P | 在线推理 | 基于PyTorch直接进行在线推理。 | **~862 ms** |
 | [离线推理](manipulation/pi05/infer_with_om/README.md) | Ascend 310P | 离线推理 | 使用OM静态图进行离线推理，实现较低推理时延。 | **~410 ms** |
 | [训练](manipulation/pi05/train/README.md) | Atlas A2 | 训练 | 在Atlas A2环境进行训练，精度正常，性能达到较优水平。 | **88.89 samples/s** (优化后) |
+| **FlashVLA pi0.5** | | | | |
+| [推理适配](manipulation/flashvla/README.md) | Ascend 910B3 | 流式动作推理与功能回放 | 默认启用 RoPE 优化，使用 40 条 LIBERO 演示核对动作输出。 | - |
 | **ACT** | | | | |
 | [训练](manipulation/act/train/README.md) | Atlas A2 | 训练 | 支持 8 卡分布式训练与评测。 | **760.24 samples/s** (优化后) |
 | [离线推理](manipulation/act/infer_with_om/README.md) | Ascend 310P | 离线推理 | 使用OM静态图进行离线推理，实现较低推理时延。 | **~200 ms** (OrangePi AI Station) |
@@ -223,6 +226,7 @@ flowchart TB
 │   │   ├─vggt                                  # VGGT相关文档
 │   │   └─gaussian_splatting                    # 3DGS相关文档
 │   ├─manipulation                              # 操作类模型文档目录
+│   │   ├─flashvla                              # FlashVLA 适配、算子替换与许可说明
 │   │   ├─GR00T N1.6                            # Isaac-GR00T N1.6相关文档
 │   │   ├─pi0                                   # Pi0相关文档
 │   │   │   ├─infer_with_om
@@ -248,6 +252,7 @@ flowchart TB
 │   ├─diffusion-policy                          # DiffusionPolicy模型样例
 │   │   └─infer_with_om                         # DiffusionPolicy模型om离线推理样例
 │   ├─fastvla                                   # Fast-VLA模型训练与推理样例
+│   ├─flashvla                                  # FlashVLA 流式推理与回放样例
 │   ├─openvla                                   # OpenVLA模型样例
 │   │   └─infer_with_om
 │   ├─pi0                                       # Pi0模型样例
