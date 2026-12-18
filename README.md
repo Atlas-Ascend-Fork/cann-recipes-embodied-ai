@@ -8,6 +8,7 @@
 - [2026/11] Being-H0.5 跨具身 VLA 模型在昇腾 Atlas A3 上已支持[在线推理](manipulation/being-h0.5/infer_with_torch/README.md)、[VAE 训练与后训练](manipulation/being-h0.5/vae/README.md)和[MuJoCo 闭环评估](manipulation/being-h0.5/sim/README.md)，实测稳态 Policy E2E 均值约 70.9 ms（固定 Prefix、batch size 1，不含 RPC），并提供 LIBERO 与灵巧手抓取演示。
 - [2026/11] LingBot-VA 在昇腾 Atlas A3 上已支持[在线推理](manipulation/lingbot-va/infer_with_torch/README.md)，提供 LIBERO 双相机闭环样例，四个 suite 平均成功率 97.15%，性能与适配细节见[优化文档](docs/manipulation/lingbot-va_optimization.md)。
 - [2026/11] Alpamayo-R1智驾VLA模型在昇腾Atlas A2/A3上新增[图模式与权重预取优化](navigation/alpamayo-r1/README.md)：扩散去噪10步整段捕获回放、视觉塔位置编码缓存与CMO权重预取，单次推理耗时A2由7.88s降至7.49s、A3由6.79s降至6.53s，100 clips 10轨迹 mean minADE A2 0.4828 / A3 0.4954，样例已开源。
+- [2026/10] Fast-VLA 视觉-语言-动作模型在昇腾 Atlas A2 上新增[训练与推理样例](manipulation/fastvla/README.md)，4B 视觉语言模型每回合只预填充一次、其 KV 缓存作为任务记忆，之后仅由轻量在线执行器闭环预测动作块，权重无需转换，样例已开源。
 - [2026/09] InternVLA-N1（[DualVLN](https://github.com/InternRobotics/InternNav)）双系统视觉语言导航模型在昇腾 Atlas A2 上已支持[推理](navigation/internvla-n1/infer_with_torch/README.md)，在 VLN-CE R2R / RxR val_unseen 上全量复现论文精度，视觉塔注意力换融合算子后端到端提速 2.4 倍，样例已开源。
 - [2026/09] AnchorSplat 前馈式场景级 3D Gaussian Splatting 模型新增[昇腾训练与评测样例](3d_vision/anchorsplat/README.md)，通过固定上游版本复用原生昇腾训练与渲染流程。
 - [2026/08] PUMA（[DOMINO](https://github.com/H-EmbodVis/DOMINO)）动态操作 VLA 模型在昇腾 Atlas A2 上已支持[训练](manipulation/puma/train/README.md)与[在线推理](manipulation/puma/infer_with_torch/README.md)，权重可在昇腾直接加载，无需转换，样例已开源。
@@ -107,6 +108,9 @@ flowchart TB
 | [在线推理](manipulation/puma/infer_with_torch/README.md) | Atlas A2 | 在线推理 | PUMA policy server 在线推理，对接 RoboTwin 仿真评测，checkpoint 无需转换。 | - |
 | **LingBot-VA** | | | | |
 | [在线推理](manipulation/lingbot-va/infer_with_torch/README.md) | Atlas A3 | 在线推理 | LingBot-VA 双相机 LIBERO 在线推理，保留 server/client、动作 chunk 与 KV Cache 回灌协议；性能与适配说明见[优化文档](docs/manipulation/lingbot-va_optimization.md)。 | 4 suite 平均成功率 **97.15%** |
+| **Fast-VLA** | | | | |
+| [训练](manipulation/fastvla/README.md) | Atlas A2 | 训练 | 冻结 4B 视觉语言模型的首帧 KV 作为任务记忆，只训练轻量在线执行器，支持单卡与 HCCL 多卡训练，上游源码按固定 commit 拉取。 | **0.848 s/step** (单卡 batch 32，LIBERO 配置) |
+| [在线推理](manipulation/fastvla/README.md) | Atlas A2 | 在线推理 | 每回合只预填充一次，执行器一次前向输出整个动作块，对接 LIBERO 闭环评测，权重无需转换。 | **9.078 ms/step** (LIBERO 摊销) |
 
 ### 世界模型 (World Model)
 
@@ -176,6 +180,7 @@ flowchart TB
 | 梯度检查点精细化 | 大模型 DDP 训练（Pi0 / Pi0.5 / ACT / SmolVLA 等） | [Pi0 训练](manipulation/pi0/train/README.md)（关闭外层 suffix checkpoint）、[Pi0.5 训练](manipulation/pi05/train/README.md)（`--disable-outer-suffix-checkpoint`） |
 | DDP 静态图 | 多卡 DDP 训练 | [Pi0.5 训练](manipulation/pi05/train/README.md)（`static_graph=True`） |
 | 融合注意力 | Transformer 多卡训练 | [AnchorSplat](3d_vision/anchorsplat/README.md)（Point Transformer 使用 NPU Fusion Attention） |
+| 冻结分支缓存复用 | 含冻结大模型分支的训练样例 | [Fast-VLA 训练](manipulation/fastvla/README.md)（冻结 VLM 的首帧 KV 预计算为 bank，训练步内不再运行 VLM） |
 
 ### 推理能力
 
@@ -238,6 +243,7 @@ flowchart TB
 │   │   └─train                                 # ACT模型训练样例
 │   ├─diffusion-policy                          # DiffusionPolicy模型样例
 │   │   └─infer_with_om                         # DiffusionPolicy模型om离线推理样例
+│   ├─fastvla                                   # Fast-VLA模型训练与推理样例
 │   ├─openvla                                   # OpenVLA模型样例
 │   │   └─infer_with_om
 │   ├─pi0                                       # Pi0模型样例
