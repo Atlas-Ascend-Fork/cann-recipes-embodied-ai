@@ -561,10 +561,8 @@ class WaymoProcessor:
                     self.save_calib(frame, file_id, frame_id)
                 if "pose" in self.process_keys:
                     self.save_pose(frame, file_id, frame_id)
-                if "lidar" in self.process_keys and "depth" not in self.process_keys:
+                if "lidar" in self.process_keys or "depth" in self.process_keys:
                     self.save_lidar(frame, file_id, frame_id)
-                if "depth" in self.process_keys and "lidar" not in self.process_keys:
-                    self.save_depth(frame, file_id, frame_id)
                 if "dynamic_masks" in self.process_keys:
                     self.save_dynamic_mask(frame, file_id, frame_id)
                 if "ground" in self.process_keys:
