@@ -1,0 +1,26 @@
+{
+  "pointworld": {
+    "url": "https://github.com/NVlabs/PointWorld",
+    "revision": "05484826dfef74cbe278a3974179a5a16705d35d",
+    "license": "Apache-2.0"
+  },
+  "drivingsdk_runtime": {
+    "url": "https://gitcode.com/Ascend/DrivingSDK",
+    "revision": "bf81d6e9a41ff7be701be3475d4360e12f3bf4d7",
+    "build_patch": "patches/drivingsdk-ascend910b.patch",
+    "hilbert_patch": "model_examples/PointTransformerV3/Ptv3.patch"
+  },
+  "ascend_model_examples": {
+    "url": "https://gitcode.com/Ascend/DrivingSDK",
+    "revision": "2ea707b375ac7af6109ff766df20f5ec57edb72e",
+    "paths": [
+      "model_examples/PointTransformerV3/Ptv3.patch",
+      "model_examples/DinoV3/dinov3.patch"
+    ]
+  },
+  "dinov3": {
+    "url": "https://github.com/facebookresearch/dinov3",
+    "revision": "cb054165e9ec6bd86dbae674416eb36c8349adcb",
+    "license": "DINOv3 License Agreement"
+  }
+}

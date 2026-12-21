@@ -2,6 +2,7 @@
 
 ## 🚀 Latest News
 
+- [2026/12] PointWorld 新增昇腾 Ascend 910B3 单卡[推理与训练适配](world_model/pointworld/README_zh.md)，保留 Small/DROID 模型的 M2 池化、相机掩码和监督语义，提供[验证记录与复现命令](world_model/pointworld/common/docs/VALIDATION_zh.md)。
 - [2026/12] FlashVLA π0.5 LIBERO 已支持在单张 Ascend 910B3 上执行原生 BF16 流式动作推理，提供[固定输入回放样例](manipulation/flashvla/README.md)。
 - [2026/11] TinyAstral 具身操作智能体在昇腾 Atlas A2 上新增[推理样例](manipulation/tinyastral/README.md)，0.8B–4B 的规划模型由 SGLang 昇腾后端部署、SAM3 感知服务基于 torch_npu 运行，harness 通过两个 HTTP 接口接入，权重无需转换，样例已开源。
 - [2026/11] Cosmos3 在昇腾 Atlas A2/A3 上支持文生视频（T2V），并新增文本生图（T2I）和带音轨的文生视频（T2VS），运行命令与生成样例见[推理指南](world_model/cosmos3/README.md)。
@@ -125,6 +126,8 @@ flowchart TB
 
 | 模型 | 平台 | 场景 | 简介 | 性能参考 |
 |----|----|----|----|----|
+| **[PointWorld](world_model/pointworld/README_zh.md)** | | | | |
+| [推理与训练](world_model/pointworld/README_zh.md) | Ascend 910B3 | 3D 点运动预测 | 使用 RGB-D 观测与机器人动作预测未来场景点运动；提供公开算子基线与优化配置。 | 推理 **155.82 ms**、训练更新 **296.85 ms**（单个常驻 DROID batch，B=1；[测量条件](world_model/pointworld/common/docs/VALIDATION_zh.md)） |
 | **Cosmos-Predict2.5-2B** | | | | |
 | [在线推理](world_model/cosmos-predict2.5/README.md) | Atlas A3 | 在线推理 | Cosmos世界基础模型，支持文本/图像生成世界(Text2World/Image2World)，生成物理一致的视频。 | **~920 s** (生成5.8s视频) |
 | **Cosmos-Transfer2.5-2B** | | | | |
@@ -273,6 +276,10 @@ flowchart TB
 │   └─spirit-v1.5                               # Spirit v1.5模型样例
 │       └─infer_with_torch
 ├─world_model                                   # 世界模型目录
+│   ├─pointworld                                # PointWorld 3D 点运动世界模型
+│   │   ├─common                                # 源码补丁、Ascend 适配与测试
+│   │   ├─train                                 # 训练入口
+│   │   └─infer_with_torch                      # 推理入口与优化说明
 │   ├─cosmos-predict2.5                         # Cosmos-Predict2.5-2B世界模型
 │   ├─cosmos-transfer2.5                        # Cosmos-Transfer2.5-2B世界模型
 │   ├─cosmos3                                   # Cosmos3 世界模型

@@ -1,0 +1,87 @@
+diff --git a/dinov3/layers/attention.py b/dinov3/layers/attention.py
+--- a/dinov3/layers/attention.py
++++ b/dinov3/layers/attention.py
+@@ -24,6 +24,21 @@
+     # x:   [..., D], eg [x0,     x1,   x2,   x3,   x4,   x5]
+     # sin: [..., D], eg [sin0, sin1, sin2, sin0, sin1, sin2]
+     # cos: [..., D], eg [cos0, cos1, cos2, cos0, cos1, cos2]
++    # PointWorld optimization over the public DinoV3 model files (which
++    # Ascend leaves unchanged): fuse only the rotary arithmetic. The caller
++    # still supplies FP32 inputs and preserves prefix tokens and cast-back.
++    if x.device.type == "npu":
++        try:
++            from pointworld_ascend.config import current_options
++        except ModuleNotFoundError as exc:
++            if exc.name != "pointworld_ascend":
++                raise
++            fused_rope = False
++        else:
++            fused_rope = current_options().fused_rope
++        if fused_rope and x.ndim == 4 and sin.ndim == 2 and x.dtype == torch.float32:
++            import torch_npu
++            return torch_npu.npu_rotary_mul(x, cos[None, None], sin[None, None])
+     return (x * cos) + (rope_rotate_half(x) * sin)
+ 
+ 
+diff --git a/dinov3/layers/rope_position_encoding.py b/dinov3/layers/rope_position_encoding.py
+--- a/dinov3/layers/rope_position_encoding.py
++++ b/dinov3/layers/rope_position_encoding.py
+@@ -54,7 +54,7 @@
+         )
+         self._init_weights()
+ 
+-    def forward(self, *, H: int, W: int) -> tuple[Tensor, Tensor]:
++    def prepare_coords(self, *, H: int, W: int) -> Tensor:
+         device = self.periods.device
+         dtype = self.dtype
+         dd = {"device": device, "dtype": dtype}
+@@ -76,6 +76,14 @@
+         coords = torch.stack(torch.meshgrid(coords_h, coords_w, indexing="ij"), dim=-1)  # [H, W, 2]
+         coords = coords.flatten(0, 1)  # [HW, 2]
+         coords = 2.0 * coords - 1.0  # Shift range [0, 1] to [-1, +1]
++
++        return coords
++
++    def forward(self, *, H: int, W: int, base_coords=None) -> tuple[Tensor, Tensor]:
++        # PointWorld optimization: reuse only unaugmented coordinates during
++        # training. Each block clones them and consumes its original RNG draws.
++        dd = {"device": self.periods.device, "dtype": self.dtype}
++        coords = self.prepare_coords(H=H, W=W) if base_coords is None else base_coords.clone()
+ 
+         # Shift coords by adding a uniform value in [-shift, shift]
+         if self.training and self.shift_coords is not None:
+diff --git a/dinov3/models/vision_transformer.py b/dinov3/models/vision_transformer.py
+--- a/dinov3/models/vision_transformer.py
++++ b/dinov3/models/vision_transformer.py
+@@ -271,9 +271,30 @@
+         # If n is an int, take the n last blocks. If it's a list, take them
+         output, total_block_len = [], len(self.blocks)
+         blocks_to_take = range(total_block_len - n, total_block_len) if isinstance(n, int) else n
++        # PointWorld optimization: scope reuse to this invocation. Evaluation
++        # shares sin/cos tables; training shares only the coordinate grid.
++        try:
++            from pointworld_ascend.config import current_options
++        except ModuleNotFoundError as exc:
++            if exc.name != "pointworld_ascend":
++                raise
++            reuse = False
++        else:
++            reuse = current_options().reuse_rope and self.rope_embed is not None
++        base_coords = eval_rope = None
++        if reuse:
++            if self.rope_embed.training:
++                base_coords = self.rope_embed.prepare_coords(H=H, W=W)
++            else:
++                eval_rope = self.rope_embed(H=H, W=W)
+         for i, blk in enumerate(self.blocks):
+             if self.rope_embed is not None:
+-                rope_sincos = self.rope_embed(H=H, W=W)
++                if eval_rope is not None:
++                    rope_sincos = eval_rope
++                elif base_coords is not None:
++                    rope_sincos = self.rope_embed(H=H, W=W, base_coords=base_coords)
++                else:
++                    rope_sincos = self.rope_embed(H=H, W=W)
+             else:
+                 rope_sincos = None
+             x = blk(x, rope_sincos)

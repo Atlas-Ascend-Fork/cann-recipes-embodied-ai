@@ -1,0 +1,790 @@
+diff --git a/arguments.py b/arguments.py
+--- a/arguments.py
++++ b/arguments.py
+@@ -86,7 +86,11 @@
+     parser.add_argument('--log_dir', '-ld', type=str, default='train_logs')
+     parser.add_argument('--exp_name', '-en', type=str, default=None, help='Experiment name; if not provided, will be auto-generated')
+     parser.add_argument('--distributed', '-ddp', type=str, default='false', help='Use DDP')
+-    parser.add_argument('--device', choices=['cpu', 'cuda'], default='cuda')
++    parser.add_argument('--device', choices=['cpu', 'cuda', 'npu'], default='cuda')
++    # PointWorld Ascend options do not change the released architecture.
++    parser.add_argument('--ascend-profile', choices=['public', 'optimized'], default='optimized')
++    parser.add_argument('--dinov3-repo', type=str, default=None)
++    parser.add_argument('--dinov3-from-full-checkpoint', action='store_true')
+     parser.add_argument('--batch_size', '-b', type=int, default=22)
+     parser.add_argument('--num_epochs', '-ne', type=int, default=200)
+     parser.add_argument('--num_workers', '-nw', type=int, default=16)
+@@ -183,6 +187,9 @@
+         args = parser.parse_args()
+ 
+     # make a deep copy of the args, this will be used for wandb sweeps
++    if args.dinov3_from_full_checkpoint and not args.model_path:
++        parser.error("--dinov3-from-full-checkpoint requires --model_path")
++
+     args.og_args = copy.deepcopy(args)
+     args._explicit_cli_dests = _collect_explicit_cli_dests(parser, raw_argv)
+ 
+diff --git a/pointworld/base.py b/pointworld/base.py
+--- a/pointworld/base.py
++++ b/pointworld/base.py
+@@ -16,6 +16,9 @@
+ import math
+ from pathlib import Path
+ import torch
++from pointworld_ascend.config import model_scope, current_options
++from pointworld_ascend.geometry import row_batch_ids
++from pointworld_ascend.validation import assert_finite_inputs
+ import torch.nn as nn
+ import torch.distributed as dist
+ import yaml
+@@ -66,6 +69,11 @@
+     B = log_var.shape[0]
+     if len(domains) != B:
+         raise ValueError(f"Domain list length ({len(domains)}) must match batch size ({B}).")
++
++    # PointWorld optimization: domain strings already reside on the host.
++    if current_options().host_domain_checks and not any(
++            any(key in domain for key in SIM_DOMAIN_KEYWORDS) for domain in domains):
++        return log_var.clamp(min=math.log(VAR_FLOOR), max=math.log(VAR_CEILING))
+ 
+     sim_b = torch.tensor(
+         [any(k in dom for k in SIM_DOMAIN_KEYWORDS) for dom in domains],
+@@ -251,7 +259,8 @@
+             torch.zeros(B, Ns, 1, dtype=torch.bool, device=device),
+             torch.ones (B, T*Nr,1, dtype=torch.bool, device=device)
+         ], dim=1).flatten()  # (B*(Ns+T*Nr),)
+-        batch = torch.arange(B, device=device).repeat_interleave(Ns + T*Nr)  # (B*(Ns+T*Nr),)
++        # PointWorld optimization: row count is already known on the host.
++        batch = row_batch_ids(B, Ns + T*Nr, device)  # (B*(Ns+T*Nr),)
+ 
+         # Create data dictionary for transformer
+         data_dict = {
+@@ -265,7 +274,7 @@
+         point = self.predictor_model(data_dict)
+ 
+         # Extract features with skip connection and robot global summary
+-        with torch.autocast('cuda', enabled=False):
++        with torch.autocast(torch.device(self.args.device).type, enabled=False):
+             # Extract scene and robot features separately
+             scene_mask = ~is_robot[exists.flatten()]
+             robot_mask = is_robot[exists.flatten()]
+@@ -431,10 +440,15 @@
+         return self.scene_feature_encoder(data_dict)
+ 
+     # ------------------------------------------------------------------ #
++    @model_scope
+     def forward(self, data_dict, training=True, encoded_scene_feat0=None):
+-        for name, tensor in data_dict.items():
+-            if isinstance(tensor, torch.Tensor):
+-                assert torch.isfinite(tensor).all(), f"{name} has NaNs"
++        # PointWorld optimization: retain all checks but synchronize once.
++        if current_options().batch_input_checks:
++            assert_finite_inputs(data_dict)
++        else:
++            for name, tensor in data_dict.items():
++                if isinstance(tensor, torch.Tensor):
++                    assert torch.isfinite(tensor).all(), f"{name} has NaNs"
+         # ------------------------- unpack data ---------------------------- #
+         # unpack data
+         scene_coord0 = data_dict["scene_flows"][:, 0]  # (B,Ns,3)
+@@ -466,7 +480,8 @@
+         
+         # ---------------------------- robot features ---------------------------- #
+         robot_feat_seq = self.normalize_robot_features(robot_feat_seq)
+-        with torch.autocast('cuda', enabled=False):  # TODO: see if this resolves nan issue
++        # Preserve the released FP32 robot projections before mixing embeddings.
++        with torch.autocast(torch.device(self.args.device).type, enabled=False):
+             robot_raw = self.robot_proj(robot_feat_seq)  # (B, T, Nr, C)
+             time_emb = self.time_embed(self.time_steps.view(1, T)).unsqueeze(2)  # (1, T, 1, C)
+             time_emb = time_emb.expand(B, T, Nr, -1)  # (B, T, Nr, C)
+diff --git a/pointworld/losses.py b/pointworld/losses.py
+--- a/pointworld/losses.py
++++ b/pointworld/losses.py
+@@ -16,6 +16,8 @@
+ import math
+ import torch
+ from torch.nn import HuberLoss
++import torch.nn.functional as F
++from pointworld_ascend.config import current_options, loss_scope
+ from pointworld import metrics as metrics_utils
+ from utils import safe_loss_computation
+ 
+@@ -33,11 +35,18 @@
+ ):
+     # Standard continuous prediction loss
+     huber = HuberLoss(delta=args.huber_delta, reduction="none")
+-    error_term = huber(output_norm, gt_target_norm)  # (B,T,NS,3)
++    # PointWorld optimization: Huber(delta) = delta * SmoothL1(beta=delta).
++    # In the tested CANN stack this keeps backward on the accelerator.
++    if current_options().native_huber:
++        error_term = F.smooth_l1_loss(
++            output_norm, gt_target_norm, beta=args.huber_delta, reduction="none"
++        ) * args.huber_delta
++    else:
++        error_term = huber(output_norm, gt_target_norm)  # (B,T,NS,3)
+     per_point_loss = error_term.mean(dim=-1)  # (B,T,NS)
+ 
+     # Apply uncertainty re-weighting (always on)
+-    with torch.autocast("cuda", enabled=False):
++    with torch.autocast(output_norm.device.type, enabled=False):
+         # Clamp log-variance directly to keep NLL bounded
+         s_min = math.log(var_floor)
+         s_max = math.log(var_ceiling)
+@@ -134,6 +143,9 @@
+     #  Compute loss and metrics                                          #
+     # ------------------------------------------------------------------ #
+     def _prepare_log_var(_log_var):
++        if current_options().host_domain_checks and not any(
++                any(key in domain for key in sim_domain_keywords) for domain in data_dict["__domain__"]):
++            return _log_var.clamp(min=math.log(var_floor), max=math.log(var_ceiling))
+         Bv, Tv, Nsv = _log_var.shape[:3]
+         sim_b = torch.tensor(
+             [any(k in dom for k in sim_domain_keywords) for dom in data_dict["__domain__"]],
+@@ -250,6 +262,7 @@
+     return total_loss, log_dict
+ 
+ 
++@loss_scope
+ def loss_fn(
+     model,
+     outputs,
+diff --git a/pointworld/metrics.py b/pointworld/metrics.py
+--- a/pointworld/metrics.py
++++ b/pointworld/metrics.py
+@@ -14,6 +14,7 @@
+ # limitations under the License.
+ 
+ import torch
++from pointworld_ascend.config import current_options
+ 
+ 
+ def make_nan_dict(template_keys):
+@@ -34,6 +35,13 @@
+     var_floor: float,
+     var_ceiling: float,
+ ):
++    # PointWorld optimization: preserve every released metric, with shared
++    # selections and one transfer of scalar results.
++    if current_options().batched_metrics:
++        from pointworld_ascend.metrics import collect
++        return collect(args, per_point_loss, weights, moved_mask, static_mask,
++                       pred_exists_supervised, l2, log_var, pred_norm,
++                       variance_bounds=(var_floor, var_ceiling))
+     assert pred_norm is not None
+     metrics = {}
+ 
+@@ -125,9 +133,10 @@
+     metrics["weights/sum"] = weights.sum().item()
+ 
+     #  Basic counts for visibility
+-    metrics["moved_percentage"] = num_moved.item() / num_valid_supervision.item()
+-    metrics["static_percentage"] = num_static.item() / num_valid_supervision.item()
+-    metrics["supervised_percentage"] = num_valid_supervision.item() / l2.numel()
++    count = num_valid_supervision.item()
++    metrics["moved_percentage"] = num_moved.item() / count if count else float("nan")
++    metrics["static_percentage"] = num_static.item() / count if count else float("nan")
++    metrics["supervised_percentage"] = count / l2.numel() if l2.numel() else float("nan")
+ 
+     return metrics
+ 
+@@ -150,6 +159,11 @@
+     pred_norm,
+     compute_single_output_metrics_fn,
+ ):
++    if current_options().reuse_domain_metrics:
++        from pointworld_ascend.metrics import reuse_single_domain
++        reused = reuse_single_domain(args, data_dict["__domain__"], metric_keys, log_dict)
++        if reused is not None:
++            return reused
+     for d in args.domains:
+         mask_b = torch.tensor(
+             [dom == d for dom in data_dict["__domain__"]],
+diff --git a/ptv3/module.py b/ptv3/module.py
+--- a/ptv3/module.py
++++ b/ptv3/module.py
+@@ -1,6 +1,9 @@
+ import sys
+ import torch.nn as nn
+-import spconv.pytorch as spconv
++# Ascend baseline: use the public DrivingSDK sparse modules.
++import mx_driving.spconv as spconv
++from mx_driving.modules.sparse_modules import is_spconv_module
++from pointworld_ascend.sparse import replace_feature
+ from collections import OrderedDict
+ import torch
+ from .structure import Point
+@@ -62,26 +65,24 @@
+             if isinstance(module, PointModule):
+                 input = module(input)
+             # Spconv module
+-            elif spconv.modules.is_spconv_module(module):
++            elif is_spconv_module(module):
+                 # Force spconv module to NOT use amp
+                 if isinstance(input, Point):
+-                    with torch.autocast('cuda', enabled=False):
++                    with torch.autocast('npu', enabled=False):
+                         input.sparse_conv_feat = module(input.sparse_conv_feat)
+                         input.feat = input.sparse_conv_feat.features
+                 else:
+-                    with torch.autocast('cuda', enabled=False):
++                    with torch.autocast('npu', enabled=False):
+                         input = module(input)
+             # PyTorch module
+             else:
+                 if isinstance(input, Point):
+                     input.feat = module(input.feat)
+                     if "sparse_conv_feat" in input.keys():
+-                        input.sparse_conv_feat = input.sparse_conv_feat.replace_feature(
+-                            input.feat
+-                        )
++                        input.sparse_conv_feat = replace_feature(input.sparse_conv_feat, input.feat)
+                 elif isinstance(input, spconv.SparseConvTensor):
+                     if input.indices.shape[0] != 0:
+-                        input = input.replace_feature(module(input.features))
++                        input = replace_feature(input, module(input.features))
+                 else:
+                     input = module(input)
+         return input
+diff --git a/ptv3/ptv3.py b/ptv3/ptv3.py
+--- a/ptv3/ptv3.py
++++ b/ptv3/ptv3.py
+@@ -16,18 +16,16 @@
+ import torch
+ import torch.nn as nn
+ from torch.nn.init import trunc_normal_
+-import spconv.pytorch as spconv
+-import torch_scatter
++# Ascend baseline: public sparse kernels, not a replacement architecture.
++import mx_driving.spconv as spconv
++from pointworld_ascend.config import current_options
++from pointworld_ascend.attention import fusion_attention, prepare_dtype, prepare_padding
++from pointworld_ascend.pooling import grid_unique, segment_csr
++from pointworld_ascend.geometry import coordinate_min
++from pointworld_ascend.sparse import replace_feature
+ from timm.layers import DropPath
+-from flash_attn.flash_attn_interface import flash_attn_varlen_qkvpacked_func
+-
+-
+-def prepare_flash_attn_dtype(tensor: torch.Tensor) -> torch.Tensor:
+-    if tensor.device.type == "cuda" and torch.cuda.is_bf16_supported():
+-        target_dtype = torch.bfloat16
+-    else:
+-        target_dtype = torch.float16
+-    return tensor.to(target_dtype) if tensor.dtype != target_dtype else tensor
++# PointWorld compatibility: CANN BNSD/BSND/TND dispatch preserves the released patches.
++
+ 
+ from .structure import Point
+ from .module import PointSequential, PointModule
+@@ -116,6 +114,9 @@
+ 
+     @torch.no_grad()
+     def get_padding_and_inverse(self, point, prefix=""):
++        # PointWorld optimization: reuse preparation within this Point/stage.
++        if current_options().attention_preparation:
++            return prepare_padding(point, self.patch_size, prefix)
+         pad_key = f"{prefix}pad"
+         unpad_key = f"{prefix}unpad"
+         cu_seqlens_key = f"{prefix}cu_seqlens_key"
+@@ -174,6 +175,11 @@
+         return pad, unpad, cu_seqlens
+ 
+     def forward(self, point):
++        # Ascend baseline: the public port reads the minimum cloud size here.
++        # PointWorld optimization: prepared sequence info avoids this blockwise wait.
++        min_points = None
++        if not current_options().attention_preparation:
++            min_points = offset2bincount(point.offset).min().tolist()
+         H = self.num_heads
+         K = self.patch_size
+         C = self.channels
+@@ -186,13 +192,16 @@
+         # padding and reshape feat and batch for serialized point patch
+         qkv = self.qkv(point.feat)[order]
+ 
+-        qkv_prepared = prepare_flash_attn_dtype(qkv)
+-        feat = flash_attn_varlen_qkvpacked_func(
++        qkv_prepared = prepare_dtype(qkv)
++        feat = fusion_attention(
+             qkv_prepared.reshape(-1, 3, H, C // H),
+             cu_seqlens,
+             max_seqlen=self.patch_size,
+             dropout_p=self.attn_drop if self.training else 0,
+             softmax_scale=self.scale,
++            sequence_info=point.get("attention_sequence_info"),
++            min_points=min_points,
++            clouds=len(point.offset),
+         ).reshape(-1, C)
+         feat = feat.to(qkv.dtype)
+         feat = feat[inverse]
+@@ -333,7 +342,7 @@
+         point.feat = shortcut + point.feat
+         if not self.pre_norm:
+             point = self.norm2(point)
+-        point.sparse_conv_feat = point.sparse_conv_feat.replace_feature(point.feat)
++        point.sparse_conv_feat = replace_feature(point.sparse_conv_feat, point.feat)
+         return point
+ 
+ 
+@@ -370,7 +379,7 @@
+             grid_coord = point.grid_coord
+         elif {"coord", "grid_size"}.issubset(point.keys()):
+             grid_coord = torch.div(
+-                point.coord - point.coord.min(0)[0],
++                point.coord - coordinate_min(point.coord),
+                 point.grid_size,
+                 rounding_mode="trunc",
+             ).int()
+@@ -379,35 +388,27 @@
+                 "[gird_coord] or [coord, grid_size] should be include in the Point"
+             )
+         grid_coord = torch.div(grid_coord, self.stride, rounding_mode="trunc")
+-        grid_coord = grid_coord | point.batch.view(-1, 1) << 48
+-        grid_coord, cluster, counts = torch.unique(
+-            grid_coord,
+-            sorted=True,
+-            return_inverse=True,
+-            return_counts=True,
+-            dim=0,
+-        )
+-        grid_coord = grid_coord & ((1 << 48) - 1)
+-        # indices of point sorted by cluster, for torch_scatter.segment_csr
+-        _, indices = torch.sort(cluster)
++        # PointWorld compatibility: preserve M2 lexicographic [batch,x,y,z]
++        # groups. The public M1 example's Morton grouping is not interchangeable.
++        depth = max(1, point.serialized_depth - (self.stride.bit_length() - 1))
++        grid_coord, cluster, counts = grid_unique(
++            grid_coord, point.batch, depth
++        )
++        # Ascend baseline: reuse sorted IDs for every scatter reduction.
++        sort_keys = cluster.float() if counts.numel() <= 2**24 else cluster
++        sorted_cluster, indices = torch.sort(sort_keys)
+         # index pointer for sorted point, for torch_scatter.segment_csr
+         idx_ptr = torch.cat([counts.new_zeros(1), torch.cumsum(counts, dim=0)])
+         # head_indices of each cluster, for reduce attr e.g. code, batch
+         head_indices = indices[idx_ptr[:-1]]
+         point_dict = Dict(
+-            feat=torch_scatter.segment_csr(
+-                self.proj(point.feat)[indices], idx_ptr, reduce=self.reduce
+-            ),
+-            coord=torch_scatter.segment_csr(
+-                point.coord[indices], idx_ptr, reduce="mean"
+-            ),
++            feat=segment_csr(self.proj(point.feat)[indices], idx_ptr, reduce=self.reduce, ids=sorted_cluster),
++            coord=segment_csr(point.coord[indices], idx_ptr, reduce="mean", ids=sorted_cluster),
+             grid_coord=grid_coord,
+             batch=point.batch[head_indices],
+         )
+         if "origin_coord" in point.keys():
+-            point_dict["origin_coord"] = torch_scatter.segment_csr(
+-                point.origin_coord[indices], idx_ptr, reduce="mean"
+-            )
++            point_dict["origin_coord"] = segment_csr(point.origin_coord[indices], idx_ptr, reduce="mean", ids=sorted_cluster)
+         if "condition" in point.keys():
+             point_dict["condition"] = point.condition
+         if "context" in point.keys():
+@@ -417,15 +418,11 @@
+         if "split" in point.keys():
+             point_dict["split"] = point.split
+         if "color" in point.keys():
+-            point_dict["color"] = torch_scatter.segment_csr(
+-                point.color[indices], idx_ptr, reduce="mean"
+-            )
++            point_dict["color"] = segment_csr(point.color[indices], idx_ptr, reduce="mean", ids=sorted_cluster)
+         if "grid_size" in point.keys():
+             point_dict["grid_size"] = point.grid_size * self.stride
+         if "time" in point.keys():
+-            point_dict["time"] = torch_scatter.segment_csr(
+-                point.time[indices], idx_ptr, reduce="mean"
+-            )
++            point_dict["time"] = segment_csr(point.time[indices], idx_ptr, reduce="mean", ids=sorted_cluster)
+ 
+         if self.traceable:
+             point_dict["pooling_inverse"] = cluster
+@@ -476,7 +473,7 @@
+ 
+         parent = self.proj_skip(parent)
+         parent.feat = parent.feat + self.proj(point).feat[inverse]
+-        parent.sparse_conv_feat = parent.sparse_conv_feat.replace_feature(parent.feat)
++        parent.sparse_conv_feat = replace_feature(parent.sparse_conv_feat, parent.feat)
+ 
+         if self.traceable:
+             point.feat = feat
+diff --git a/ptv3/serialization/default.py b/ptv3/serialization/default.py
+--- a/ptv3/serialization/default.py
++++ b/ptv3/serialization/default.py
+@@ -7,6 +7,11 @@
+ 
+ @torch.inference_mode()
+ def encode(grid_coord, batch=None, depth=16, order="z"):
++    if grid_coord.device.type == "npu":
++        # Ascend baseline: use the public integer Hilbert implementation.
++        # PointWorld optimization: fuse LUT packing and the int64 batch prefix.
++        from pointworld_ascend.serialization import encode_npu
++        return encode_npu(grid_coord, batch, depth, order)
+     assert order in {"z", "z-trans", "hilbert", "hilbert-trans"}
+     if order == "z":
+         code = z_order_encode(grid_coord, depth=depth)
+diff --git a/ptv3/structure.py b/ptv3/structure.py
+--- a/ptv3/structure.py
++++ b/ptv3/structure.py
+@@ -6,7 +6,10 @@
+ """
+ 
+ import torch
+-import spconv.pytorch as spconv
++# Ascend baseline: retain public sparse storage and operator semantics.
++import mx_driving.spconv as spconv
++from pointworld_ascend.geometry import coordinate_min, grid_bounds
++from pointworld_ascend.pooling import exact_sort_keys, inverse_permutation
+ from addict import Dict
+ 
+ from .serialization import encode
+@@ -61,12 +64,13 @@
+             assert {"grid_size", "coord"}.issubset(self.keys())
+ 
+             self["grid_coord"] = torch.div(
+-                self.coord - self.coord.min(0)[0], self.grid_size, rounding_mode="trunc"
++                self.coord - coordinate_min(self.coord), self.grid_size, rounding_mode="trunc"
+             ).int()
+ 
+         if depth is None:
+             # Adaptive measure the depth of serialization cube (length = 2 ^ depth)
+-            depth = int(self.grid_coord.max() + 1).bit_length()
++            # PointWorld optimization: this Point also needs bounds in sparsify.
++            depth = (max(grid_bounds(self)) + 1).bit_length()
+         self[f"{prefix}serialized_depth"] = depth
+         
+         # Maximum bit length for serialization code is 63 (int64)
+@@ -86,14 +90,10 @@
+             encode(self.grid_coord, self.batch, depth, order=order_) for order_ in order
+         ]
+         code = torch.stack(code)
+-        order = torch.argsort(code)
+-        inverse = torch.zeros_like(order).scatter_(
+-            dim=1,
+-            index=order,
+-            src=torch.arange(0, code.shape[1], device=order.device).repeat(
+-                code.shape[0], 1
+-            ),
+-        )
++        # Ascend baseline: FP32 sorting is shared by both profiles, with
++        # an exact-range guard for larger PointWorld batches.
++        order = exact_sort_keys(code, depth * 3 + (len(self.offset)-1).bit_length())
++        inverse = inverse_permutation(order)
+ 
+         if shuffle_orders:
+             perm = torch.randperm(code.shape[0])
+@@ -124,14 +124,12 @@
+             # (adjust `grid_size` to what your want)
+             assert {"grid_size", "coord"}.issubset(self.keys())
+             self["grid_coord"] = torch.div(
+-                self.coord - self.coord.min(0)[0], self.grid_size, rounding_mode="trunc"
++                self.coord - coordinate_min(self.coord), self.grid_size, rounding_mode="trunc"
+             ).int()
+         if "sparse_shape" in self.keys():
+             sparse_shape = self.sparse_shape
+         else:
+-            sparse_shape = torch.add(
+-                torch.max(self.grid_coord, dim=0).values, pad
+-            ).tolist()
++            sparse_shape = [bound + pad for bound in grid_bounds(self)]
+         sparse_conv_feat = spconv.SparseConvTensor(
+             features=self.feat,
+             indices=torch.cat(
+diff --git a/scene_featurizer.py b/scene_featurizer.py
+--- a/scene_featurizer.py
++++ b/scene_featurizer.py
+@@ -15,6 +15,7 @@
+ 
+ from pathlib import Path
+ import torch
++from pointworld_ascend.config import current_options
+ import torch.nn as nn
+ import torch.nn.functional as F
+ 
+@@ -64,11 +65,15 @@
+ 
+     # ------------------------------------------------------------------ helpers
+     def _resolve_dinov3_repo(self):
+-        repo_path = self.repo_root / "third_party" / "dinov3"
++        # PointWorld compatibility: callers can use the DINO revision pinned by Ascend.
++        repo_path = Path(
++            getattr(self.args, "dinov3_repo", None)
++            or self.repo_root / "third_party" / "dinov3"
++        )
+         if not repo_path.exists():
+             raise ValueError(
+-                "DINOv3 submodule not found at third_party/dinov3. "
+-                "Run `git submodule update --init --recursive` to fetch it."
++                f"DINOv3 repository not found at {repo_path}. "
++                "Pass --dinov3-repo or initialize the third_party/dinov3 submodule."
+             )
+         hubconf = repo_path / "hubconf.py"
+         if not hubconf.exists():
+@@ -79,7 +84,11 @@
+         return str(repo_path), 'local'
+ 
+     def _resolve_dinov3_weights(self, checkpoint_filename):
+-        checkpoints_dir = self.repo_root / "third_party" / "dinov3" / "checkpoints"
++        if getattr(self.args, "dinov3_from_full_checkpoint", False):
++            # The full PointWorld checkpoint strictly loads every frozen DINO tensor.
++            return None
++        repo_path, _ = self._resolve_dinov3_repo()
++        checkpoints_dir = Path(repo_path) / "checkpoints"
+         weights_path = checkpoints_dir / checkpoint_filename
+         if weights_path.exists():
+             return str(weights_path)
+@@ -90,13 +99,13 @@
+         if len(matches) > 1:
+             raise ValueError(
+                 "Found multiple DINOv3 checkpoints matching 'dinov3_vitl16_pretrain*.pth'. "
+-                "Keep only one file in third_party/dinov3/checkpoints or rename to "
++                f"Keep only one file in {checkpoints_dir} or rename to "
+                 f"{checkpoint_filename}."
+             )
+         raise ValueError(
+             "DINOv3 weights not found. Download the checkpoint to "
+             f"{weights_path} or place a single file matching 'dinov3_vitl16_pretrain*.pth' "
+-            "under third_party/dinov3/checkpoints."
++            f"under {checkpoints_dir}."
+         )
+     
+     def _load_model_distributed(self, load_func):
+@@ -113,11 +122,18 @@
+     
+     def _load_dinov3_model(self, config, model_name):
+         """Load DINOv3 model via torch.hub."""
++        if getattr(self.args, "dinov3_from_full_checkpoint", False):
++            # PointWorld compatibility: build only the required ViT-L/16;
++            # unrelated hub segmentors need additional evaluation packages.
++            # The caller must strictly load the complete PointWorld state.
++            from dinov3.hub.backbones import dinov3_vitl16
++            return dinov3_vitl16(pretrained=False)
+         return torch.hub.load(
+             config['repo'], 
+             model_name, 
+             source=config['source'],
+-            weights=config['weights'],
++            pretrained=not getattr(self.args, 'dinov3_from_full_checkpoint', False),
++            **({'weights': config['weights']} if config['weights'] is not None else {}),
+             trust_repo=True
+         )
+         
+@@ -207,7 +223,7 @@
+         pts_h = pts_h.unsqueeze(1).expand(-1, C, -1, -1)                    # (B,C,Ns,4)
+ 
+         # world -> cam and cam -> pixels in FP32 to avoid FP16 overflow/inf
+-        with torch.autocast('cuda', enabled=False):
++        with torch.autocast(scene_coord.device.type, enabled=False):
+             world2cam = extr.float()  # (B,C,4,4)
+             intr_f    = intr.float()  # (B,C,3,3)
+             pts_h_f   = pts_h.float() # (B,C,Ns,4)
+@@ -297,6 +313,14 @@
+                 torch.full_like(grid, 2.0)
+             )
+ 
++        # PointWorld optimization: the affine projection is cheaper on the
++        # small token grid than after sampling thousands of scene points.
++        if current_options().project_before_sampling:
++            from pointworld_ascend.sampling import sample_projected
++            return sample_projected(
++                patch_tokens_grid, grid, valid_sample, scene_exists, self.feat_proj, B, C
++            )
++
+         # ViT path: sample from patch tokens grid using the shared normalized grid
+         feats_grid = F.grid_sample(
+             patch_tokens_grid.permute(0, 3, 1, 2),  # (B*C, feat_dim, patch_h, patch_w)
+diff --git a/training/checkpointing.py b/training/checkpointing.py
+index dd2d76d..8a85b59 100644
+--- a/training/checkpointing.py
++++ b/training/checkpointing.py
+@@ -15,6 +15,7 @@
+ 
+ import os
+ import torch
++from pointworld_ascend.checkpoint import load_released_state, released_optimizer_state_for_model
+ import torch.distributed as dist
+ from utils import _print
+ from pointworld.checkpoint_contract import attach_checkpoint_contract
+@@ -87,7 +88,7 @@ def load_checkpoint(trainer, checkpoint):
+             f"Missing keys: {missing[:10]}{missing_suffix}. "
+             f"Extra keys: {extra[:10]}{extra_suffix}."
+         )
+-    _unwrap_model(trainer.model).load_state_dict(model_state_dict)
++    load_released_state(_unwrap_model(trainer.model), model_state_dict)
+ 
+     if not trainer.inference_only:
+         if "optimizer" not in checkpoint:
+@@ -100,7 +101,10 @@ def load_checkpoint(trainer, checkpoint):
+                 )
+         else:
+             try:
+-                trainer.optimizer.load_state_dict(checkpoint["optimizer"])
++                trainer.optimizer.load_state_dict(released_optimizer_state_for_model(
++                    _unwrap_model(trainer.model), trainer.optimizer,
++                    checkpoint["optimizer"], model_state_dict,
++                ))
+             except ValueError as exc:
+                 if getattr(trainer.args, "allow_optimizer_reset", False):
+                     _print(
+diff --git a/training/trainer.py b/training/trainer.py
+--- a/training/trainer.py
++++ b/training/trainer.py
+@@ -35,6 +35,8 @@
+ import numpy as np
+ import math
+ from pointworld.base import BaseModel
++from pointworld_ascend import Options, configure
++from pointworld_ascend.optimizer import make_optimizer, clip_grad_norm
+ from pointworld.checkpoint_contract import apply_model_contract_to_args, read_checkpoint_contract
+ from training import checkpointing as checkpointing_utils
+ 
+@@ -65,9 +67,9 @@
+             if changed and self.rank == 0:
+                 _print("Applied canonical checkpoint model_contract for model initialization.")
+ 
+-        if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
++        if self.accelerator.is_available() and self.accelerator.is_bf16_supported():
+             self.amp_dtype = torch.bfloat16
+-        elif torch.cuda.is_available():
++        elif self.accelerator.is_available():
+             self.amp_dtype = torch.float16
+         else:
+             self.amp_dtype = torch.float32
+@@ -122,6 +124,11 @@
+             )
+         if self.rank == 0:
+             wandb.watch(self.model, log='all')
++        if self.device.type == "npu":
++            target = self.model.module if self.args.distributed else self.model
++            options = Options() if self.args.ascend_profile == "public" else Options.optimized()
++            configure(target, options)
++
+         # Create optimizer only if training mode
+         if not self.inference_only:
+             self._create_optimizer()
+@@ -177,16 +184,23 @@
+         """Initialize Torch Distributed if requested and set device."""
+         ### DDP CHANGE ###
+         if self.args.distributed:
+-            dist.init_process_group(backend="nccl", init_method="env://")
++            device_type = str(self.args.device).split(":")[0]
++            backend = "hccl" if device_type == "npu" else "nccl"
++            dist.init_process_group(backend=backend, init_method="env://")
+             self.rank = dist.get_rank()
+             self.world_size = dist.get_world_size()
+             local_rank = int(os.environ["LOCAL_RANK"])
+-            self.device = torch.device(f"cuda:{local_rank}")
+-            torch.cuda.set_device(local_rank)
++            self.device = torch.device(f"{device_type}:{local_rank}")
++            getattr(torch, device_type).set_device(local_rank)
+         else:
+             self.device = torch.device(self.args.device)
+             self.rank = 0
+             self.world_size = 1
++        # PointWorld compatibility: use the selected device explicitly rather
++        # than adding a model-specific CUDA-argument translation wrapper.
++        self.accelerator = torch.npu if self.device.type == "npu" else torch.cuda
++        if self.device.type == "npu":
++            self.accelerator.set_device(self.device)
+         if self.args.deterministic_train:
+             torch.backends.cudnn.deterministic = True
+             torch.backends.cudnn.benchmark = False
+@@ -198,7 +212,7 @@
+         np.random.seed(self.args.seed + self.rank)
+         torch.manual_seed(self.args.seed + self.rank)
+         random.seed(self.args.seed + self.rank)
+-        torch.cuda.manual_seed(self.args.seed + self.rank)
++        self.accelerator.manual_seed(self.args.seed + self.rank)
+         _print(f'Rank {self.rank + 1}/{self.world_size} using device {self.device}')
+ 
+     def setup_wandb(self, exp_name=None):
+@@ -320,7 +334,7 @@
+                 batch = {k: v.to(device, non_blocking=True) if torch.is_tensor(v) else v
+                          for k, v in batch.items()}
+ 
+-                with torch.autocast('cuda', dtype=self.amp_dtype):
++                with torch.autocast(self.device.type, dtype=self.amp_dtype):
+                     outputs = self.model(batch, training=False)
+                     _, loss_dict = (
+                         self.model.module.loss_fn(outputs, batch, training=False)
+@@ -366,7 +380,12 @@
+     def train(self):
+ 
+         # Only call GradScaler if AMP
+-        scaler = GradScaler('cuda')
++        # Ascend baseline: the public TorchNPU scaler handles fused optimizers.
++        if self.device.type == "npu":
++            from torch_npu.npu.amp import GradScaler as NpuGradScaler
++            scaler = NpuGradScaler()
++        else:
++            scaler = GradScaler('cuda')
+         
+         last_save_batch = 0 if self.args.save_freq > 0 else -1
+         # Initialize cadence tracking with negative values to ensure first iteration triggers
+@@ -410,7 +429,7 @@
+                         )
+                     if self.args.distributed:
+                         dist.barrier()
+-                    torch.cuda.empty_cache()
++                    self.accelerator.empty_cache()
+                     last_eval_batch = adjusted_batch_count
+ 
+                 # save checkpoint when batch count since last save >= save_freq
+@@ -433,10 +452,10 @@
+                 self.model.train()
+                 train_batch = {k: v.to(self.device, non_blocking=True) if isinstance(v, torch.Tensor) else v for k, v in train_batch.items()}
+ 
+-                self.optimizer.zero_grad(set_to_none=True)
++                self.optimizer.zero_grad(set_to_none=self.device.type != "npu")
+ 
+                 try:
+-                    with torch.autocast(device_type='cuda', dtype=self.amp_dtype):
++                    with torch.autocast(device_type=self.device.type, dtype=self.amp_dtype):
+                         outputs = self.model(train_batch, training=True)
+ 
+                         # Check if outputs contain NaN and should be skipped
+@@ -455,8 +474,8 @@
+                     scaler.scale(total_loss).backward()
+                     scaler.unscale_(self.optimizer)
+ 
+-                    grad_norm = torch.nn.utils.clip_grad_norm_(
+-                        self.model.parameters(), max_norm=self.args.grad_clip_max_norm
++                    grad_norm = clip_grad_norm(
++                        self.optimizer, self.model, self.args.grad_clip_max_norm
+                     )
+ 
+                     # Check gradient norm for NaN and skip batch if needed
+@@ -590,7 +609,7 @@
+                     break
+                 batch = {k: v.to(self.device, non_blocking=True) if isinstance(v, torch.Tensor) else v for k, v in batch.items()}
+                 # Forward pass
+-                with torch.autocast(device_type='cuda', dtype=self.amp_dtype):
++                with torch.autocast(device_type=self.device.type, dtype=self.amp_dtype):
+                     outputs = self.model(batch, training=False)
+                     total_loss, loss_dict = self.model.module.loss_fn(outputs, batch, training=False) if self.args.distributed else self.model.loss_fn(outputs, batch, training=False)
+                 
+@@ -645,11 +664,17 @@
+         """Create a single AdamW optimizer over all trainable parameters."""
+         model = self.model.module if self.args.distributed else self.model
+         params = [p for p in model.parameters() if p.requires_grad]
+-        self.optimizer = torch.optim.AdamW(
+-            params,
+-            lr=self.args.base_lr,
+-            weight_decay=self.args.weight_decay,
+-        )
++        if self.device.type == "npu":
++            options = Options() if self.args.ascend_profile == "public" else Options.optimized()
++            configure(model, options)
++            self.optimizer = make_optimizer(
++                model, self.args.base_lr, self.args.weight_decay,
++                optimized=self.args.ascend_profile == "optimized",
++            )
++        else:
++            self.optimizer = torch.optim.AdamW(
++                params, lr=self.args.base_lr, weight_decay=self.args.weight_decay
++            )
+         if self.rank == 0:
+             total_count = sum(p.numel() for p in params)
+             _print("\nOptimizer parameters:")

@@ -1,0 +1,35 @@
+diff --git a/CMakePresets.json b/CMakePresets.json
+--- a/CMakePresets.json
++++ b/CMakePresets.json
+@@ -24,7 +24,7 @@
+                 },
+                 "ASCEND_COMPUTE_UNIT": {
+                     "type": "STRING",
+-                    "value": "ascend910b;ascend910;ascend310p;ascend910_93"
++                    "value": "ascend910b"
+                 },
+                 "ASCEND_COMPUTE_UNIT_ARCH35": {
+                     "type": "STRING",
+@@ -44,7 +44,7 @@
+                 },
+                 "ASCEND_CANN_PACKAGE_PATH": {
+                     "type": "PATH",
+-                    "value": "/usr/local/Ascend/latest"
++                    "value": "$env{ASCEND_HOME_PATH}"
+                 },
+                 "ASCEND_PYTHON_EXECUTABLE": {
+                     "type": "STRING",
+diff --git a/kernels/CMakeLists.txt b/kernels/CMakeLists.txt
+--- a/kernels/CMakeLists.txt
++++ b/kernels/CMakeLists.txt
+@@ -11,6 +11,10 @@ set(ASCEND_KERNEL_SRC "")
+ file(GLOB op_dirs RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+ foreach(op_dir ${op_dirs})
++  # Operator set used by the PointWorld recipe on Ascend 910B.
++  if(NOT op_dir MATCHES "^(subm_sparse_conv3d|scatter_add|scatter_max|scatter_mean|furthest_point_sampling|group_points|dynamic_scatter|dynamic_scatter_grad)$")
++    continue()
++  endif()
+   set(op_abs ${CMAKE_CURRENT_SOURCE_DIR}/${op_dir})
+   if(NOT IS_DIRECTORY ${op_abs})
+     continue()
+   endif()
