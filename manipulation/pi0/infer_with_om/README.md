@@ -325,5 +325,4 @@ Pi0.5 目录中的 `manipulation/pi05/infer_with_om/lerobot_modified/lerobot_eva
     └── om/
         ├── pi0_vlm.om
         └── pi0_action_expert.om
-```
 ````
