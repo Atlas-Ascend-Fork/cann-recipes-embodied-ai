@@ -1,7 +1,7 @@
 # coding=utf-8
 # This code is copied from StreamVGGT implementations. (https://github.com/wzzheng/StreamVGGT/blob/main/src/eval/mv_recon/criterion.py)
 # Copyright [2025–present] StreamVGGT. All rights reserved.
-# Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 License.  
+# Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 License.
 #
 # --------------------------------------------------------
 
@@ -141,7 +141,7 @@ def get_pred_pts3d(gt, pred, use_pose=False):
         # pts3d from the other camera, already transformed
         assert use_pose is True
         return pred["pts3d_in_other_view"]  # return!
-    return pts3d
+    return pred["pts3d"]
 
 
 def Sum(losses, masks, conf=None):
@@ -421,7 +421,7 @@ class Regr3D_t_ScaleInv(Regr3D_t):
 
         pred_pts_all = [
             x.clone() for x in pred_pts
-        ] 
+        ]
 
         _, gt_scale = get_joint_pointcloud_center_scale(gt_pts, masks)
         _, pred_scale = get_joint_pointcloud_center_scale(pred_pts_all, masks)
