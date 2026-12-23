@@ -1,6 +1,6 @@
 # VGGT Model Inference Adaptation on Ascend Atlas A2/A3
 
-This sample completes the inference adaptation of the VGGT model on NPU based on the [VGGT open-source model](https://github.com/facebookresearch/vggt), and provides accuracy evaluation scripts for three tasks: camera pose estimation, point cloud reconstruction, and depth estimation. For detailed information, please refer to the [Accuracy Evaluation Chapter](https://gitcode.com/cann/cann-recipes-embodied-ai/blob/master/docs/3d_vision/vggt/vggt_accuracy_evaluation.md).
+This sample completes the inference adaptation of the VGGT model on NPU based on the [VGGT open-source model](https://github.com/facebookresearch/vggt), and provides an accuracy evaluation script `accuracy_evaluation.sh` for three tasks: camera pose estimation, point cloud reconstruction, and depth estimation. For detailed information, please refer to the [Accuracy Evaluation](#accuracy-evaluation) chapter.
 
 Additionally, this sample has optimized the VGGT model performance on NPU. Currently, with 25 images as input, the inference time has been reduced to 1.12 seconds. For detailed information, please refer to the [Performance Optimization Chapter](https://gitcode.com/cann/cann-recipes-embodied-ai/blob/master/docs/3d_vision/vggt/vggt_optimization.md).
 
@@ -62,6 +62,7 @@ This sample supports single-card inference and multi-card sequence parallel infe
 - The model weights and model structure are listed in the file directory as follows:
   ```
   VGGT
+    +--- accuracy_evaluation.sh
     +--- examples
     +--- demo_infer.py
     +--- eval
@@ -147,6 +148,142 @@ Use the `config/single_w8a8.yaml` configuration file:
 ```bash
 python demo_infer.py --config config/single_w8a8.yaml
 ```
+
+### Accuracy Evaluation
+
+Since the original paper does not provide all accuracy evaluation scripts, the evaluation scripts in this sample are implemented based on the paper's description, other open-source VGGT-based papers, and the understanding of the developers.
+
+The accuracy evaluation workflow is encapsulated in `accuracy_evaluation.sh`, supporting camera pose estimation, point cloud reconstruction, and depth estimation. The script can be invoked from any directory; it automatically switches to the corresponding evaluation subdirectory and resolves dataset and checkpoint paths based on the script's location.
+
+#### Dataset Preparation
+
+- The paper uses the Co3D, ETH3D, and DTU datasets for camera pose estimation, point cloud reconstruction, and depth estimation, respectively. Download the corresponding datasets from the following links:
+  - Co3D dataset download link: [Co3D](https://ai.meta.com/datasets/co3d-downloads/)
+    - Considering the large scale of the Co3D dataset, you can download as needed. Update [SEEN_CATEGORIES](https://gitcode.com/cann/cann-recipes-embodied-ai/blob/master/3d_vision/vggt/eval/pose_evaluation/dataset_prepare/categories.py) to match the categories you downloaded; otherwise `pose_prepare` will try to process missing categories and fail.
+  - ETH3D dataset download link: [ETH3D](https://www.eth3d.net/datasets)
+    1. Download [multi_view_training_dslr_jpg](https://www.eth3d.net/data/multi_view_training_dslr_jpg.7z) from the Training data under High-res multi-view.
+    2. Download the ground-truth depth data for **each category** in the Training data under High-res multi-view, e.g., [courtyard_dslr_depth](https://www.eth3d.net/data/courtyard_dslr_depth.7z) for the courtyard category.
+  - DTU dataset download links: [1. Original DTU dataset](https://roboimagedata.compute.dtu.dk/?page_id=36), [2. Preprocessed DTU data](https://aistudio.baidu.com/datasetdetail/129222), [3. Depths_raw data](https://aistudio.baidu.com/datasetdetail/207802)
+    - Download [Points](http://roboimagedata2.compute.dtu.dk/data/MVS/Points.zip) and [SampleSet](http://roboimagedata2.compute.dtu.dk/data/MVS/SampleSet.zip) from link 1, extract the SampleSet data, and obtain ObsMask.
+    - Download `dtu_testing.zip` from link 2.
+    - Download `Depths.zip` from link 3, extract it, and rename it to Depths_raw.
+- Place the downloaded datasets under the `datasets` directory in the VGGT directory.
+- For the Co3D dataset, extract each category archive to `datasets/co3d/co3d_data/` so that each category is a subdirectory (for example, `co3d_data/apple/`). Running `pose_prepare` generates annotation files under `datasets/co3d/co3d_anno/`.
+- The complete directory structure is as follows:
+
+  ```text
+  VGGT
+    +--- datasets
+          +--- co3d
+                +--- co3d_data
+                |     +--- apple
+                |     |     +--- frame_annotations.jgz
+                |     |     +--- sequence_annotations.jgz
+                |     |     +--- set_lists
+                |     +--- ...
+                +--- co3d_anno
+                |     +--- apple_train.jgz
+                |     +--- apple_test.jgz
+                ...
+          +--- multi_view_training_dslr_jpg
+                +--- courtyard
+                      +--- dslr_calibration_jpg
+                      +--- images
+                      +--- ground_truth_depth
+                +--- delivery_area
+                ...
+          +--- dtu_testing
+                +--- Depths_raw
+                +--- Points
+                +--- ObsMask
+                +--- scan1
+                ...
+    +--- eval
+    +--- accuracy_evaluation.sh
+    +--- demo_gradio.py
+    +--- demo_infer.py
+    +--- ckpt
+    +--- vggt
+  ```
+
+#### Running Evaluation
+
+```bash
+# Camera pose estimation: CO3D data preprocessing (generate annotation files for each category)
+bash accuracy_evaluation.sh pose_prepare
+
+# Camera pose estimation evaluation
+bash accuracy_evaluation.sh pose bf16       # bf16 model
+bash accuracy_evaluation.sh pose bf16_sp    # sequence parallel model
+bash accuracy_evaluation.sh pose int8       # int8 quantized model
+
+# Point cloud reconstruction evaluation
+bash accuracy_evaluation.sh point_map bf16
+bash accuracy_evaluation.sh point_map bf16_sp
+bash accuracy_evaluation.sh point_map int8
+
+# Depth estimation evaluation (depth map generation, depth distribution alignment, point cloud fusion, and accuracy computation)
+bash accuracy_evaluation.sh depth bf16
+bash accuracy_evaluation.sh depth bf16_sp
+bash accuracy_evaluation.sh depth int8
+
+# Run all evaluation tasks sequentially (bf16 model by default)
+bash accuracy_evaluation.sh all bf16
+```
+
+Notes:
+
+- The script can be invoked from any directory; the examples above call it from the VGGT sample directory. The script arguments are the task type and the model type, with the model type defaulting to `bf16`.
+- The `int8` model must be generated as `VGGT_model_W8A8.pt` according to the [int8 Quantized Model Inference](#int8-quantized-model-inference) chapter. `bf16_sp` uses sequence parallel mode launched via `torchrun` and does not support being combined with int8 for now.
+- Depth estimation evaluation uses the full dataset `dataset_utils/lists/test.txt` by default. To use a subset, specify it via the environment variable `VGGT_TESTLIST=dataset_utils/lists/sub_test.txt`.
+- Evaluation outputs are saved in the `outputs` directory under the VGGT directory by default.
+
+#### Accuracy Measurement Results
+
+The following lists the accuracy results of the original VGGT model on GPU and the optimized VGGT model on NPU.
+
+**Camera Pose Estimation**
+
+- The paper uses **AUC@30** to measure camera pose estimation results.
+  - **AUC@30** is the cumulative accuracy of camera pose errors $\leq$ 30°. A larger AUC@30 indicates a higher cumulative accuracy of correctly estimated camera poses within the 0~30° error range.
+- Experimental results show that the camera pose estimation accuracy of VGGT on NPU is basically consistent with the paper's results.
+
+  | |AUC@30|
+  |:---:|:---:|
+  |Paper results|88.2|
+  |NPU results|91.1|
+  |GPU results|90.5|
+  <!-- |NPU results|91.3|85.3 -->
+
+**Point Cloud Reconstruction**
+
+- The paper uses **Accuracy (Acc)**, **Completeness (Comp)**, and **Average Overall** to measure point cloud reconstruction accuracy.
+  - **Acc** is the mean distance from all points in the predicted point cloud to their nearest neighbors in the ground-truth point cloud.
+  - **Comp** is the mean distance from all points in the ground-truth point cloud to their nearest neighbors in the predicted point cloud.
+  - **Overall** is calculated as (Acc+Comp)/2.
+  - Lower values of these three metrics indicate higher reconstruction accuracy.
+- Experimental results show that the reconstruction accuracy produced by this evaluation program on GPU and NPU devices is basically consistent.
+
+  | |Acc|Comp|Overall|
+  |:---:|:---:|:---:|:---:|
+  |Paper results|0.873|0.482|0.677|
+  |NPU results|0.491|0.422|0.456|
+  |GPU results|0.498|0.429|0.464|
+  <!-- |NPU results|0.485|0.443|0.464| -->
+
+**Depth Estimation**
+
+- The paper evaluates this task by fusing multi-view depth maps of a scene to obtain a reconstructed point cloud, and measuring the distance between the reconstructed point cloud and the ground-truth point cloud. Therefore, the same three metrics **Accuracy (Acc)**, **Completeness (Comp)**, and **Average Overall** are used here. Lower values of these three metrics indicate higher reconstruction accuracy.
+- Experimental results show that the reconstruction accuracy produced by this evaluation program on GPU and NPU devices is basically consistent.
+
+  | |Acc|Comp|Overall|
+  |:---:|:---:|:---:|:---:|
+  |Paper results|0.389|0.374|0.382|
+  |NPU results|1.4669|0.5475|1.0072|
+  |GPU results|1.4675|0.5813|1.0244|
+  <!-- |NPU results|1.4702|0.5823|1.0262| -->
+
+- **Known issue**: Because the paper's official repository did not open-source the relevant evaluation code, the reproduction mainly refers to the related [issue](https://github.com/facebookresearch/vggt/issues/208) in the official repository. Currently, the accuracy reproduction results for this task differ somewhat from the paper's results, but are close to the results reproduced by others in the official repository discussion ([result discussion 1](https://github.com/facebookresearch/vggt/issues/208#issuecomment-3172136901), [result discussion 2](https://github.com/facebookresearch/vggt/issues/208#issuecomment-3128037216)). The reason is that there are subtle differences between the reproduction process and the paper's experimental setup; the evaluation program for this task will be further adjusted according to details or code released by the authors.
 
 ## One-stop Platform Quick Start
 

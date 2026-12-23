@@ -78,7 +78,7 @@ def get_pcd(pts_all_masked, pts_gt_all_masked, images_all_masked):
 def write_pcd(pcd, pcd_gt, save_path, scene_id):
     from pathlib import Path
     out_dir = Path(save_path)
-    out_dir.mkdir(exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     o3d.io.write_point_cloud(
         os.path.join(
             save_path, f"{scene_id.replace('/', '_')}-mask.ply"

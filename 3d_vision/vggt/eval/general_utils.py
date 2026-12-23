@@ -81,6 +81,16 @@ def fix_random_seed(seed=42):
     torch.cuda.manual_seed_all(seed)
 
 
+def add_sp_arguments(parser):
+    """Add sequence parallel arguments to an evaluation argument parser."""
+    parser.add_argument('--use_sp', action='store_true',
+                        help='Enable sequence parallel (use with torchrun for multi-GPU)')
+    parser.add_argument('--ulysses_degree', type=int, default=1,
+                        help='Ulysses parallelism degree (head-wise parallelism)')
+    parser.add_argument('--ring_degree', type=int, default=1,
+                        help='Ring attention degree (sequence-wise parallelism)')
+
+
 def get_depth_estimation_opts():
     """Command-line arguments for depth estimation."""
     parser = argparse.ArgumentParser(
@@ -98,6 +108,7 @@ def get_depth_estimation_opts():
     parser.add_argument("--ckpt", help="checkpoint location")
     parser.add_argument("--enableW8A8", action="store_true", help="apply W8A8 model")
     parser.add_argument('--outdir', default='./outputs', help='output dir')
+    add_sp_arguments(parser)
 
     return parser.parse_args()
 
@@ -113,6 +124,7 @@ def get_point_map_estimation_opts():
     parser.add_argument("--dataset_dir", help="dataset location")
     parser.add_argument("--output_dir", type=str, default="", help="value for outdir")
     parser.add_argument("--use_proj", action="store_true")
+    add_sp_arguments(parser)
     
     return parser.parse_args()
 
@@ -137,12 +149,7 @@ def get_pose_evaluation_opts():
     parser.add_argument("--enableW8A8", action="store_true", 
                        help="apply W8A8 model")
     
-    parser.add_argument('--use_sp', action='store_true',
-                       help='Enable sequence parallel (use with torchrun for multi-GPU)')
-    parser.add_argument('--ulysses_degree', type=int, default=1,
-                       help='Ulysses parallelism degree (head-wise parallelism)')
-    parser.add_argument('--ring_degree', type=int, default=1,
-                       help='Ring attention degree (sequence-wise parallelism)')
+    add_sp_arguments(parser)
     
     return parser.parse_args()
 
