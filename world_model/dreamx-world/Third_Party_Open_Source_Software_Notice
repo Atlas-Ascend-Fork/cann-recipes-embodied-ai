@@ -1,0 +1,10 @@
+Model source: https://github.com/AMAP-ML/DreamX-World.git
+Pinned upstream commit: a1f4c6e5e45600718e5236955f2e0702e53fc275
+Adaptation file checksums: adaptor_manifest.json
+
+Patches and model-derived files retain their upstream notices and terms.
+The NPU recipe is distributed under the Apache License, Version 2.0 (LICENSE).
+Original copyright notices and third-party license terms remain applicable.
+No model weights or datasets are included. Model weights have separate terms.
+Upstream license copies:
+third_party_licenses/LICENSE

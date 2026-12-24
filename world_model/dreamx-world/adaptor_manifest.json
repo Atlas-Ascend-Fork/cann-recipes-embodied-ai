@@ -1,0 +1,239 @@
+{
+  "schema_version": 3,
+  "model": "DreamX-World",
+  "upstream": {
+    "url": "https://github.com/AMAP-ML/DreamX-World.git",
+    "commit": "a1f4c6e5e45600718e5236955f2e0702e53fc275"
+  },
+  "patches": [
+    {
+      "path": "adaptor_patches/0001-npu-compatibility.patch",
+      "sha256": "5a30bc4e92ff15cdf843863365f3c816df3cf422cabae2726dd3de47ea22f47d"
+    }
+  ],
+  "files": [
+    {
+      "path": "pipeline/pipeline_causal_camera.py",
+      "kind": "patch",
+      "mode": "755",
+      "upstream_sha256": "f9b74c99dbcd6eb1e2c9907c39b1e196dbaa7d2377301dc89a7e07c33f5ba78f",
+      "sha256": "d12c5c6fdb164bb8e5fa39de74d6410bed61671aad9dca65f212b4e15752a759"
+    },
+    {
+      "path": "utils/memory.py",
+      "kind": "patch",
+      "mode": "755",
+      "upstream_sha256": "ca0b31c93019f802e1312d512591ae6bea35b450064cdde19b6202779f50bb7f",
+      "sha256": "b4ad4ce0d9962f76a39112c75848928203054885af530e8911de2223c8fec217"
+    },
+    {
+      "path": "utils/wan_wrapper.py",
+      "kind": "patch",
+      "mode": "755",
+      "upstream_sha256": "2b95ac1410770d0b8e575af8ec68a85a428b9ffdbcee299d2f943b708998f517",
+      "sha256": "4bf66f6e669b726704af7ae919505299a0c78bfde9656a3984115fe00a894d0d"
+    },
+    {
+      "path": "wan/modules/attention.py",
+      "kind": "patch",
+      "mode": "755",
+      "upstream_sha256": "02ad719a76e6bdec79d18fc62b094ef2ad7c28b2d593c9f395ae1226041b7c9d",
+      "sha256": "875acd1d5cf1635eff505c79d5667f4f0b383457741d09380600739b5fe42a58"
+    },
+    {
+      "path": "wan/modules/causal_camera_model_2_2_prope_infinity.py",
+      "kind": "patch",
+      "mode": "644",
+      "upstream_sha256": "95d8d2981a4ad81dde9f5fb5253670de50b7e5cebf58cf7f6a31002a8efbc0df",
+      "sha256": "3a7ec5e23c6024b1546b54729883b2d0dc37125caf65c73e5de4fdac629ad2b9"
+    },
+    {
+      "path": "wan/modules/model_2_2.py",
+      "kind": "patch",
+      "mode": "644",
+      "upstream_sha256": "1d17f7662281387f5affe9ee197cc13196dfd3a2514b6ae84ec4df6eb40ab989",
+      "sha256": "0b61b2584eb940a6d3d0a33c5ab80c559ceda7fe49ecf195b719f5ee7e749ba6"
+    },
+    {
+      "path": "wan/modules/t5.py",
+      "kind": "patch",
+      "mode": "755",
+      "upstream_sha256": "8b0cebf3192c542f92a344255a06c203df3ba24160715899a055cc8de0cd930f",
+      "sha256": "42c84b546854f4399022d598433fd5bc3b45fcbc3da883ecaaa7a07cbfe63e54"
+    },
+    {
+      "path": "inference_ar_forcing.py",
+      "kind": "patch",
+      "mode": "644",
+      "upstream_sha256": "e83988c4886a5f6c7cf71f2689a757b919ba3a58b8c6eb578b5e9c43d9db8fcd",
+      "sha256": "37368d6cc809e34d98617aae031f2da10987de9c12e1f964b719663cb3373554"
+    },
+    {
+      "path": "utils/misc.py",
+      "kind": "patch",
+      "mode": "755",
+      "upstream_sha256": "610bead16d50d99fabdccb2e9ce3c20fa1fa1cd3bdf735d7ff7ffda978bfe195",
+      "sha256": "a63bef634abb31d7e317708e1934eafe91ff9427ae1b612b912862ca1a6d2320"
+    },
+    {
+      "path": "utils/runtime.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "4d9736339f84493c447edc6d43bd4e10f325fc12cbeac4d2c4077db76592eef8"
+    },
+    {
+      "path": "wan/npu_ops.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "b14972a309889dfa809b7bb3515604a1b618d5cf6ef5e2211c4a2a72c7027339"
+    },
+    {
+      "path": "dist/fsdp.py",
+      "kind": "patch",
+      "mode": "775",
+      "upstream_sha256": "75a43c32c215359dcaf02b4ba9b3ace90fa09ad82e0893f7b74831921d4fec5d",
+      "sha256": "38283ba387b15bbfad53b5e07c6c5317e403df8295c520af29c710d50ce98528"
+    },
+    {
+      "path": "dist/fuser.py",
+      "kind": "patch",
+      "mode": "775",
+      "upstream_sha256": "b7803a240276e15f3eb8844bf8ad7cadf43846df4301eaf4aee7b0bc2557f4bc",
+      "sha256": "0f562beacd836b55de1c4795ef0aff3b266b6cbab445985757b96a893f614653"
+    },
+    {
+      "path": "dist/wan_xfuser.py",
+      "kind": "patch",
+      "mode": "775",
+      "upstream_sha256": "bd26521368a9f942d93a1d9843a6b426bcb85ff4fe006c91c10a9d5c35bbbbb3",
+      "sha256": "b2c9786783ce70dee8909c3b43b086129faac4ac58bb7463621b67f3fec15129"
+    },
+    {
+      "path": "inference_dreamx5b.py",
+      "kind": "patch",
+      "mode": "664",
+      "upstream_sha256": "206acec223c485ffe53f20594b39d2adde7717c4bf3f22c85e8feaa304446cd7",
+      "sha256": "f9aa9468283060a157d4ca0e25896484fe0ab8ef46d68f381f5bd1cbc6f21c5f"
+    },
+    {
+      "path": "models/attention_utils.py",
+      "kind": "patch",
+      "mode": "664",
+      "upstream_sha256": "85453d9a8f55854e040862ed6695537da61860ebaa10c3b0540a49bb7ca1d281",
+      "sha256": "84418ff3ed2c55827fecf606822a2df7e50a49638b028f48d0c3dec1d82a013e"
+    },
+    {
+      "path": "models/wan_transformer3d.py",
+      "kind": "patch",
+      "mode": "775",
+      "upstream_sha256": "8c9eef99b056325e3175c769df358ae3def743048484975b595be335addf44af",
+      "sha256": "293b43619955fd893263200eee739f0b569e67746218cf3513aebf84d7979860"
+    },
+    {
+      "path": "models/wan_vae3_8.py",
+      "kind": "patch",
+      "mode": "664",
+      "upstream_sha256": "ea07423ffffbe1661bd610addc30a70781f40bfbbadedf221c23b2c73da84ff5",
+      "sha256": "5a269a3a229be7cd51d4720086c4483ffa34fb2cc7906cf9fa512e52d4afa8ce"
+    },
+    {
+      "path": "pipeline/pipeline_dreamxworld.py",
+      "kind": "patch",
+      "mode": "664",
+      "upstream_sha256": "b42be83d94ebb33ed2a52e105be4596338d7137c3511a17de43e7e64b252d047",
+      "sha256": "0533f0acac60fe399712eb409b5587eaf18414b6a2c046031c181fc107144d66"
+    },
+    {
+      "path": "wan/npu_backend/__init__.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "31db90faaa4c6c090e3f05db05931c2044bce19163c0da559d3a10537081a484"
+    },
+    {
+      "path": "wan/npu_backend/attention.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "930482793a13e563736074f4ab58b1140c465431bd3661599b32c661d6c0e416",
+      "module_source": "wan_npu/attention.py"
+    },
+    {
+      "path": "wan/npu_backend/precision.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "1bb8acbe3565973367b761b23fc959876440ca70bdcff2a7b888bfda9f1b1085"
+    },
+    {
+      "path": "wan/npu_backend/rotary.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "35495b0dcd8678c584ec5592eff0ffd55665a460c592d998f844de76092fd4a3"
+    },
+    {
+      "path": "utils/postprocess.py",
+      "kind": "patch",
+      "mode": "664",
+      "upstream_sha256": "f96c45ec1f12df317f2b44ae6460960b52d12e72770830f0df2a9f0775c4afdd",
+      "sha256": "2ac03f8f66f3d803b558cf0e9082cd11a2af3f8381af3e4466e387d770760635"
+    },
+    {
+      "path": "utils/cpu_postprocess.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "0256a3547ba773675d01b76ab60b2558145654f40ff372ad1d1dc4d8b99f52dc"
+    },
+    {
+      "path": "wan/npu_backend/normalization.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "63c10802dbcc18c847bfe8ccffc6078b03e51dc637436003123801df35392854",
+      "module_source": "wan_npu/normalization.py"
+    },
+    {
+      "path": "inference_ar_forcing.sh",
+      "kind": "patch",
+      "mode": "775",
+      "upstream_sha256": "687c0cb0d69a1552ef2cac74f76faf0bd49b611c91e2d6e744bc804c5b76922d",
+      "sha256": "a8f9d5f4799bc1047e02f4f997e0e4d3c30b2a9f20e022445e87271f678db71c"
+    },
+    {
+      "path": "inference_dreamx_5b.sh",
+      "kind": "patch",
+      "mode": "664",
+      "upstream_sha256": "77087dd3765d53bd92faca8b8e037f94862d4e729b534d8c293b83f2bdef4824",
+      "sha256": "2368138bf4a3fbcbf9d69105dace4eba66d15ee8cde0f16ff54e2809a8d27967"
+    },
+    {
+      "path": "wan/npu_backend/parallel.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "ae6a2e9e3a95d0380fbfb9fa8273c985bc26d8a652ebbccf9318c6d61227d620"
+    },
+    {
+      "path": "wan/npu_backend/compilation.py",
+      "kind": "overlay",
+      "mode": "644",
+      "sha256": "99f91512ddb173b85d347383bff12a8b993139ef2b3992b18ef5282117c187b8"
+    },
+    {
+      "path": "utils/utils.py",
+      "kind": "patch",
+      "mode": "775",
+      "upstream_sha256": "46ec21e6ac5b76a2b165fcdaf39993b10cd1ab34f4e4685da2c93c73653e8d19",
+      "sha256": "b75253ac5f9107dca49f961b2b10fd3d0d40c177e189d5956eb98abb5f27d33a"
+    },
+    {
+      "path": "wan/modules/vae_2_2.py",
+      "kind": "patch",
+      "mode": "664",
+      "upstream_sha256": "831d7349105b77bf2bee17532bc8c2a688a2cc50b4afda0eacaff46796d6ee19",
+      "sha256": "17c30dcb091ba862ad7d9b1335048f26c2e87ec4970d3ad7c2a5f5dea116c0ce"
+    },
+    {
+      "path": "wan/npu_backend/frequency.py",
+      "kind": "overlay",
+      "mode": "644",
+      "module_source": "wan_npu/frequency.py",
+      "sha256": "9c2d0ca8dc0e5e21b9a15baff08d9689fe900eb3e7af3624af228b6d06ce10b4"
+    }
+  ]
+}

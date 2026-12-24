@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+# Copyright 2026 DreamX-World NPU recipe contributors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Apply the final NPU adaptation to a pinned upstream checkout."""
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPORT = logging.getLogger(__name__ + ".result")
+REPORT.setLevel(logging.INFO)
+REPORT.propagate = False
+REPORT_HANDLER = logging.StreamHandler(sys.stdout)
+REPORT_HANDLER.setFormatter(logging.Formatter("%(message)s"))
+REPORT.addHandler(REPORT_HANDLER)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def safe_path(root, relative):
+    path = Path(relative)
+    if path.is_absolute() or ".." in path.parts or ".git" in path.parts:
+        raise ValueError(f"Unsafe recipe path: {relative}")
+    target = root / path
+    current = target
+    while current != root:
+        if current.is_symlink():
+            raise ValueError(f"Refusing symlink: {current}")
+        current = current.parent
+    if target.exists() and not target.is_file():
+        raise ValueError(f"Expected file: {target}")
+    return target
+
+
+git_executable = shutil.which("git")
+if git_executable is None:
+    raise RuntimeError("Git must be installed and available on PATH")
+
+
+def validate_source(source, manifest, git):
+    if Path(git("rev-parse", "--show-toplevel").stdout.decode().strip()).resolve() != source:
+        raise ValueError("--source must be the root of the upstream Git worktree")
+    head = git("rev-parse", "HEAD").stdout.decode().strip()
+    if head != manifest["upstream"]["commit"]:
+        raise ValueError(f"Wrong upstream commit: expected {manifest['upstream']['commit']}, got {head}")
+    if git("diff", "--cached", "--name-only").stdout:
+        raise ValueError("Staged changes exist; use a separate upstream checkout")
+    entries = manifest["files"]
+    if len({i["path"] for i in entries}) != len(entries):
+        raise ValueError("Duplicate manifest paths")
+    known = {i["path"] for i in entries}
+    dirty = set(git("diff", "--name-only", "-z").stdout.decode().strip("\0").split("\0")) - {""}
+    if dirty - known:
+        raise ValueError(f"Unrelated tracked edits exist: {sorted(dirty - known)}")
+    actual = {}
+    for item in entries:
+        target = safe_path(source, item["path"])
+        actual[item["path"]] = digest(target.read_bytes()) if target.exists() else None
+    current = {i["path"]: i["sha256"] for i in entries}
+    upstream = {i["path"]: i.get("upstream_sha256") if i["kind"] == "patch" else None for i in entries}
+    states = [("already_applied", current), ("ready", upstream)]
+    state = next((label for label, expected in states if actual == expected), None)
+    if state is None:
+        changed = [path for path, value in actual.items() if value != current.get(path)]
+        raise ValueError(f"Unknown or partially patched source; refusing to overwrite local edits: {sorted(changed)}")
+
+    return head, state, entries, known
+
+
+def payload_bytes(recipe, item, git, env):
+    path = item["path"]
+    if item["kind"] == "overlay":
+        if "module_source" in item:
+            data = safe_path(recipe.parents[1] / "module", item["module_source"]).read_bytes()
+        else:
+            data = safe_path(recipe, path).read_bytes()
+    else:
+        upstream_data = git("show", f"HEAD:{path}").stdout
+        if digest(upstream_data) != item["upstream_sha256"]:
+            raise ValueError(f"Upstream checksum mismatch: {path}")
+        data = git("show", f":{path}", env=env).stdout
+    return data
+
+
+def collect_payloads(recipe, manifest, git, known):
+    # Always reconstruct patch results from the pinned HEAD in a private index.
+    entries = manifest["files"]
+    payloads = {}
+    with tempfile.TemporaryDirectory(prefix="npu-patch-check-") as temp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / "index"))
+        git("read-tree", "HEAD", env=env)
+        for item in manifest["patches"]:
+            path = safe_path(recipe, item["path"])
+            if digest(path.read_bytes()) != item["sha256"]:
+                raise ValueError(f"Patch checksum mismatch: {path}")
+            git("apply", "--unidiff-zero", "--cached", str(path), env=env)
+        patch_paths = set(
+            git("diff", "--cached", "--name-only", "-z", "HEAD", env=env).stdout.decode().strip("\0").split("\0")
+        ) - {""}
+        if patch_paths - known:
+            raise ValueError(f"Patch writes undeclared paths: {sorted(patch_paths - known)}")
+        for item in entries:
+            path = item["path"]
+            data = payload_bytes(recipe, item, git, env)
+            if digest(data) != item["sha256"]:
+                raise ValueError(f"Replayed payload checksum mismatch: {path}")
+            payloads[path] = data
+    return payloads
+
+
+def install_payloads(source, entries, payloads, stamp_data):
+    backups = {}
+    stamp = safe_path(source, ".npu-adaptation.json")
+    for path in [safe_path(source, p) for p in payloads] + [stamp]:
+        backups[path] = (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
+    try:
+        for item in entries:
+            path = safe_path(source, item["path"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = payloads.get(item["path"])
+            if data is None:
+                raise ValueError(f"Missing validated payload: {item['path']}")
+            if not path.exists() or path.read_bytes() != data:
+                path.write_bytes(data)
+            path.chmod(int(item["mode"], 8))
+        stamp.write_text(json.dumps(stamp_data, indent=2) + "\n")
+    except Exception:
+        for path, backup in backups.items():
+            if backup is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(backup[0])
+                path.chmod(backup[1])
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--check", action="store_true", help="Validate replay and source state without writes")
+    args = parser.parse_args()
+    recipe = Path(__file__).resolve().parents[1]
+    raw = (recipe / "adaptor_manifest.json").read_bytes()
+    manifest = json.loads(raw)
+    source = args.source.resolve(strict=True)
+    if source == recipe:
+        raise ValueError("Use a separate pinned upstream checkout, not the recipe directory")
+
+    def git(*argv, **kwargs):
+        env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+        env.update(kwargs.pop("env", {}))
+        result = subprocess.run([git_executable, "-C", str(source), *argv], capture_output=True, env=env, **kwargs)
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode().strip())
+        return result
+
+    head, state, entries, known = validate_source(source, manifest, git)
+
+    payloads = collect_payloads(recipe, manifest, git, known)
+    if args.check:
+        REPORT.info(
+            "%s", json.dumps({"status": state, "files": len(entries), "writes": False, "patch_replay": "passed"})
+        )
+        return
+    install_payloads(
+        source, entries, payloads, {"model": manifest["model"], "upstream_commit": head, "manifest_sha256": digest(raw)}
+    )
+    REPORT.info(
+        "%s",
+        json.dumps(
+            {
+                "status": "already_applied" if state == "already_applied" else "applied",
+                "previous_state": state,
+                "model": manifest["model"],
+                "files": len(entries),
+            }
+        ),
+    )
+
+
+if __name__ == "__main__":
+    main()

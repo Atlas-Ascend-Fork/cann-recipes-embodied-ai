@@ -1,0 +1,72 @@
+{
+  "hardware": "Ascend 910B3 64 GiB, single card",
+  "environment": "../environment.json",
+  "input": "input.json",
+  "input_sha256": "3e2afa21d72b75bc8e0bf44f4f8350ad95a702a88196aa9aea55df91c7f4cd13",
+  "samples_per_model": 1,
+  "validation_jobs_overlap": false,
+  "output_frame_count_includes_reference_frame": true,
+  "results": {
+    "ar": {
+      "variant": "ar",
+      "frames": 81,
+      "width": 1280,
+      "height": 704,
+      "playback_fps": 16,
+      "seed": 42,
+      "torch_threads": 4,
+      "warmup_requests": 0,
+      "profiler": false,
+      "timing_scope": "Input JSON read through output passed to the native video writer; excludes model setup and video encoding",
+      "settings": {
+        "latent_frames": 21,
+        "rollouts": 7,
+        "denoise_steps_per_rollout": 4,
+        "chunk_relative": true,
+        "color_correction_strength": 1.0
+      },
+      "setup_seconds": 371.64345753006637,
+      "inference_seconds": 49.29365919390693,
+      "peak_allocated_bytes": 45903203328,
+      "encoding_seconds": 2.8934405910549685,
+      "request_through_mp4_seconds": 52.187128284946084,
+      "generation_fps": 1.6432133731717813,
+      "mean_seconds_per_frame": 0.6085636937519374,
+      "output_format": "mp4",
+      "preview_url": "https://raw.gitcode.com/Ea510chan/cann-recipes-embodied-ai/attachment/uploads/e80f70bc-083f-45aa-afc4-7fb2745df027/dreamx-world-5b-ar-ascend910b3-81frames-preview.gif",
+      "video_sha256": "6780ffe6bd3468f55325373e9a73abd7b2e2dee3d71ee1b4bf6e341bf62f9f0c",
+      "video_bytes": 3460973
+    },
+    "cam": {
+      "variant": "cam",
+      "frames": 81,
+      "width": 1280,
+      "height": 704,
+      "playback_fps": 16,
+      "seed": 42,
+      "torch_threads": 4,
+      "warmup_requests": 0,
+      "profiler": false,
+      "timing_scope": "Input JSON read through output passed to the native video writer; excludes model setup and video encoding",
+      "settings": {
+        "denoise_steps": 50,
+        "guidance_scale": 3.0,
+        "sampler": "Flow",
+        "shift": 3.0
+      },
+      "setup_seconds": 199.80637102294713,
+      "inference_seconds": 699.8207421769621,
+      "peak_allocated_bytes": 36216974336,
+      "encoding_seconds": 4.844641824020073,
+      "request_through_mp4_seconds": 704.665395722026,
+      "generation_fps": 0.11574392572022067,
+      "mean_seconds_per_frame": 8.639762249098297,
+      "output_format": "mp4",
+      "preview_url": "https://raw.gitcode.com/Ea510chan/cann-recipes-embodied-ai/attachment/uploads/7fa73f5b-0fda-4c64-b8a1-463a6c1eadae/dreamx-world-5b-cam-ascend910b3-81frames-preview.gif",
+      "video_sha256": "b4ecf2ecc1bc005ada30fc2611190f823d8426a95a07c20daa5778af708b218b",
+      "video_bytes": 4180415
+    }
+  },
+  "manifest_sha256": "120d77429552b26ec45143f02f950775a95588392bc7440799d5714a9cae18af",
+  "measured_on": "2026-10-23"
+}

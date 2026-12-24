@@ -1,0 +1,12 @@
+[
+  {
+    "image_path": "demo/36_Tilt_Down.png",
+    "caption": "Style: Photorealistic. A breathtaking coastal landscape captured from a high vantage point, showcasing rugged orange-brown cliffs framing a vibrant turquoise ocean. In the foreground, dry grasses and rocky outcrops lead the eye down into a dramatic cove where powerful waves crash onto the shore, creating frothy white surf. The middle ground reveals the dynamic interaction between water and rock, with sunlight highlighting the textures of the seafoam and cliff faces. Beyond, the ocean stretches to the horizon under a clear blue sky, with distant headlands adding depth. The lighting is bright and natural, casting sharp shadows that accentuate the geological layers of the cliffs. The overall emotional tone is one of awe-inspiring natural beauty, combining tranquility with the raw energy of the sea.",
+    "action_seq": [
+      "wk"
+    ],
+    "action_speed_list": [
+      6
+    ]
+  }
+]

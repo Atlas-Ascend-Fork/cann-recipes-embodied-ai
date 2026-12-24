@@ -1,0 +1,27 @@
+-c constraints-npu.txt
+# Model dependencies installed after requirements-runtime.txt.
+numpy
+av
+pillow
+imageio
+imageio-ffmpeg
+scipy
+einops
+safetensors
+sentencepiece
+tqdm
+pyyaml
+packaging
+omegaconf
+psutil
+ftfy
+regex
+accelerate
+peft
+transformers
+diffusers
+huggingface-hub
+tokenizers
+opencv-python-headless
+timm
+protobuf

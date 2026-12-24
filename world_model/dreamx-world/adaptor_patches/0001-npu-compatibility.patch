@@ -1,0 +1,466 @@
+diff --git a/dist/fsdp.py b/dist/fsdp.py
+index a25caba..1af0467 100755
+--- a/dist/fsdp.py
++++ b/dist/fsdp.py
+@@ -0,0 +1 @@
++from utils.runtime import ACCELERATOR
+@@ -44 +45 @@ def free_model(model):
+-    torch.cuda.empty_cache()
+\ No newline at end of file
++    ACCELERATOR.empty_cache()
+\ No newline at end of file
+diff --git a/dist/fuser.py b/dist/fuser.py
+index 117dfc2..a39305a 100755
+--- a/dist/fuser.py
++++ b/dist/fuser.py
+@@ -1,0 +2 @@ import importlib.util
++from utils.runtime import DEVICE_TYPE, ACCELERATOR
+@@ -6,2 +7,10 @@ import torch.distributed as dist
+-import xfuser
+-from xfuser.core.distributed import (get_sequence_parallel_rank,
++if DEVICE_TYPE == "npu":
++    from wan.npu_backend.parallel import (
++        get_sequence_parallel_rank, get_sequence_parallel_world_size,
++        model_parallel_is_initialized, get_sp_group, get_world_group,
++        init_distributed_environment, initialize_model_parallel,
++        XFuserLongContextAttention as xFuserLongContextAttention, set_devices)
++
++else:
++    import xfuser
++    from xfuser.core.distributed import (get_sequence_parallel_rank,
+@@ -13 +22 @@ from xfuser.core.distributed import (get_sequence_parallel_rank,
+-from xfuser.core.long_ctx_attention import xFuserLongContextAttention
++    from xfuser.core.long_ctx_attention import xFuserLongContextAttention
+@@ -16,0 +26,2 @@ def set_multi_gpus_devices(ulysses_degree, ring_degree, classifier_free_guidance
++    if DEVICE_TYPE == "npu":
++        return set_devices(ulysses_degree, ring_degree, classifier_free_guidance_degree)
+diff --git a/dist/wan_xfuser.py b/dist/wan_xfuser.py
+index 62b6e8a..d53acb2 100755
+--- a/dist/wan_xfuser.py
++++ b/dist/wan_xfuser.py
+@@ -2 +2,2 @@ import torch
+-import torch.cuda.amp as amp
++from wan.npu_ops import to_fp64, cat_complex_frequencies
++from utils.runtime import ACCELERATOR, DEVICE_TYPE
+@@ -20 +21 @@ def pad_freqs(original_tensor, target_len):
+-    padded_tensor = torch.cat([original_tensor, padding_tensor], dim=0)
++    padded_tensor = cat_complex_frequencies([original_tensor, padding_tensor], dim=0)
+@@ -23 +24 @@ def pad_freqs(original_tensor, target_len):
+-@amp.autocast(enabled=False)
++@torch.amp.autocast(DEVICE_TYPE, enabled=False)
+@@ -30,0 +32,3 @@ def rope_apply(x, grid_sizes, freqs):
++    if x.device.type == 'npu':
++        from wan.npu_backend.parallel import rope_apply_sharded
++        return rope_apply_sharded(x, grid_sizes, freqs)
+@@ -43 +47 @@ def rope_apply(x, grid_sizes, freqs):
+-        freqs_i = torch.cat([
++        freqs_i = cat_complex_frequencies([
+@@ -114 +118 @@ def usp_attn_forward(self,
+-@amp.autocast(enabled=False)
++@torch.amp.autocast(DEVICE_TYPE, enabled=False)
+@@ -123 +127 @@ def s2v_rope_apply(x, grid_sizes, freqs):
+-        x_i = torch.view_as_complex(x[i, :s].to(torch.float64).reshape(
++        x_i = torch.view_as_complex(to_fp64(x[i, :s]).reshape(
+@@ -310 +314 @@ def sp_prope_forward(self, x, cam_emb, seq_lens=None, sp_group=None):
+-    return out
+\ No newline at end of file
++    return out
+diff --git a/inference_ar_forcing.py b/inference_ar_forcing.py
+index f634dce..11d3411 100644
+--- a/inference_ar_forcing.py
++++ b/inference_ar_forcing.py
+@@ -39,0 +40 @@ from utils.misc import set_seed
++from utils.runtime import device as runtime_device, ACCELERATOR
+@@ -170 +171,4 @@ def parse_args():
+-    return parser.parse_args()
++    args = parser.parse_args()
++    if args.num_output_frames <= 0 or args.num_output_frames % 3:
++        parser.error("num_output_frames counts latent frames and must be a positive multiple of 3")
++    return args
+@@ -204 +208 @@ def load_pipeline(args, config, device):
+-        missing, unexpected = pipeline.generator.load_state_dict(new_sd, strict=False)
++        missing, unexpected = pipeline.generator.load_state_dict(new_sd, strict=(device.type == "npu"))
+@@ -233 +237,4 @@ def main():
+-    device = torch.device("cuda")
++    device = runtime_device()
++    if device.type == "npu" and int(os.environ.get("WORLD_SIZE", "1")) > 1:
++        raise NotImplementedError("The pinned AR entrypoint has no sequence-parallel implementation; launch one process")
++    ACCELERATOR.set_device(device)
+diff --git a/inference_ar_forcing.sh b/inference_ar_forcing.sh
+index 7b1d23a..c5fbe30 100755
+--- a/inference_ar_forcing.sh
++++ b/inference_ar_forcing.sh
+@@ -36,2 +36,7 @@ CUDA_DEVICES="${CUDA_DEVICES:-0}"
+-export CUDA_VISIBLE_DEVICES="${CUDA_DEVICES}"
+-echo "Using GPU: ${CUDA_DEVICES}"
++if [ "${DREAMX_DEVICE:-cuda}" = "npu" ]; then
++    export ASCEND_RT_VISIBLE_DEVICES="${ASCEND_RT_VISIBLE_DEVICES:-0}"
++    echo "Using NPU: ${ASCEND_RT_VISIBLE_DEVICES}"
++else
++    export CUDA_VISIBLE_DEVICES="${CUDA_DEVICES}"
++    echo "Using GPU: ${CUDA_DEVICES}"
++fi
+diff --git a/inference_dreamx5b.py b/inference_dreamx5b.py
+index 72add7b..fcb9ff8 100644
+--- a/inference_dreamx5b.py
++++ b/inference_dreamx5b.py
+@@ -22,0 +23 @@ for project_root in project_roots:
++from utils.runtime import DEVICE_TYPE
+@@ -144,0 +146,5 @@ def setup_models(args):
++    if DEVICE_TYPE == "npu":
++        if args.cam_method != "prope":
++            raise NotImplementedError("The pinned 5B-Cam model implements PRoPE control only; its plucker CLI option has no control branch")
++        if args.GPU_memory_mode and "qfloat8" in args.GPU_memory_mode:
++            raise NotImplementedError("FP8 weight conversion is unsupported on the validated Ascend 910B3 stack; use an unquantized memory mode")
+@@ -264,5 +270,11 @@ def setup_models(args):
+-        for i in range(len(pipeline.transformer.blocks)):
+-            pipeline.transformer.blocks[i] = torch.compile(pipeline.transformer.blocks[i])
+-        if transformer_2 is not None:
+-            for i in range(len(pipeline.transformer_2.blocks)):
+-                pipeline.transformer_2.blocks[i] = torch.compile(pipeline.transformer_2.blocks[i])
++        if DEVICE_TYPE == "npu":
++            from wan.npu_backend.compilation import compile_transformer
++            compile_transformer(pipeline.transformer)
++            if transformer_2 is not None:
++                compile_transformer(pipeline.transformer_2)
++        else:
++            for i in range(len(pipeline.transformer.blocks)):
++                pipeline.transformer.blocks[i] = torch.compile(pipeline.transformer.blocks[i])
++            if transformer_2 is not None:
++                for i in range(len(pipeline.transformer_2.blocks)):
++                    pipeline.transformer_2.blocks[i] = torch.compile(pipeline.transformer_2.blocks[i])
+@@ -272,0 +285,7 @@ def setup_models(args):
++        if DEVICE_TYPE == "npu":
++            # The FP32 conditioning helper must call Accelerate's Linear hooks.
++            # Store those parameters in the same dtype used for its arithmetic.
++            for model in (transformer, transformer_2):
++                if model is not None:
++                    model.time_embedding.float()
++                    model.time_projection.float()
+diff --git a/inference_dreamx_5b.sh b/inference_dreamx_5b.sh
+index c911c95..55ad67c 100644
+--- a/inference_dreamx_5b.sh
++++ b/inference_dreamx_5b.sh
+@@ -27 +27,4 @@ CUDA_DEVICES="0"   # Specify GPUs, e.g., "4,5,6,7". Empty = use all available.
+-if [ -n "${CUDA_DEVICES}" ]; then
++if [ "${DREAMX_DEVICE:-cuda}" = "npu" ]; then
++    export ASCEND_RT_VISIBLE_DEVICES="${ASCEND_RT_VISIBLE_DEVICES:-0}"
++    echo "Using NPUs: ${ASCEND_RT_VISIBLE_DEVICES}"
++elif [ -n "${CUDA_DEVICES}" ]; then
+diff --git a/models/attention_utils.py b/models/attention_utils.py
+index ed68517..86bd1c1 100644
+--- a/models/attention_utils.py
++++ b/models/attention_utils.py
+@@ -70,0 +71,5 @@ def flash_attention(
++    if q.device.type == "npu":
++        from wan.npu_ops import attention as npu_attention
++        return npu_attention(q, k, v, q_lens, k_lens, dropout_p,
++                             softmax_scale, q_scale, causal, window_size,
++                             deterministic, dtype)
+@@ -168,0 +174,4 @@ def attention(
++    if q.device.type == "npu" and attn_mask is None:
++        return flash_attention(q, k, v, q_lens, k_lens, dropout_p,
++                               softmax_scale, q_scale, causal, window_size,
++                               deterministic, dtype, fa_version)
+diff --git a/models/wan_transformer3d.py b/models/wan_transformer3d.py
+index bc318ad..9f61ca8 100755
+--- a/models/wan_transformer3d.py
++++ b/models/wan_transformer3d.py
+@@ -15 +15,3 @@ import torch
+-import torch.cuda.amp as amp
++from wan.npu_ops import to_fp64, cat_complex_frequencies, time_embedding_forward
++from wan.npu_ops import rms_norm, rope_apply as npu_rope_apply
++from utils.runtime import ACCELERATOR, DEVICE_TYPE
+@@ -40 +42 @@ def sinusoidal_embedding_1d(dim, position):
+-    position = position.type(torch.float64)
++    position = to_fp64(position)
+@@ -49 +51 @@ def sinusoidal_embedding_1d(dim, position):
+-@amp.autocast(enabled=False)
++@torch.amp.autocast(DEVICE_TYPE, enabled=False)
+@@ -60 +62 @@ def rope_params(max_seq_len, dim, theta=10000):
+-@amp.autocast(enabled=False)
++@torch.amp.autocast(DEVICE_TYPE, enabled=False)
+@@ -62,0 +65,2 @@ def rope_apply(x, grid_sizes, freqs):
++    if x.device.type == 'npu':
++        return npu_rope_apply(x, grid_sizes, freqs)
+@@ -76 +80 @@ def rope_apply(x, grid_sizes, freqs):
+-        freqs_i = torch.cat([
++        freqs_i = cat_complex_frequencies([
+@@ -110,0 +115,2 @@ class WanRMSNorm(nn.Module):
++        if x.device.type == 'npu':
++            return rms_norm(x, self.weight, self.eps)
+@@ -792,0 +799,2 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
++        if device.type == "meta" and x[0].device.type == "npu":
++            device = x[0].device
+@@ -794,2 +802,11 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-        if self.freqs.device != device and torch.device(type="meta") != device:
+-            self.freqs = self.freqs.to(device)
++        if device.type == 'npu':
++            # Keep the original complex table for CPU/CUDA, and cache the
++            # FP32 NPU table once without registering a dtype-cast buffer.
++            cached = getattr(self, '_npu_rope_freqs', None)
++            if cached is None or cached.device != device:
++                self._npu_rope_freqs = torch.view_as_real(self.freqs).float().to(device)
++            freqs = self._npu_rope_freqs
++        else:
++            if self.freqs.device != device and torch.device(type="meta") != device:
++                self.freqs = self.freqs.to(device)
++            freqs = self.freqs
+@@ -820 +837 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-        with amp.autocast(dtype=torch.float32):
++        with torch.amp.autocast(DEVICE_TYPE, dtype=torch.float32):
+@@ -829 +846 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-                e = self.time_embedding(
++                e = time_embedding_forward(self.time_embedding,
+@@ -832 +849 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-                e0 = self.time_projection(e).unflatten(2, (6, self.dim))
++                e0 = time_embedding_forward(self.time_projection, e).unflatten(2, (6, self.dim))
+@@ -834 +851 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-                e = self.time_embedding(
++                e = time_embedding_forward(self.time_embedding,
+@@ -836 +853 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-                e0 = self.time_projection(e).unflatten(1, (6, self.dim))
++                e0 = time_embedding_forward(self.time_projection, e).unflatten(1, (6, self.dim))
+@@ -892 +909 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-                    self.freqs,
++                    freqs,
+@@ -909 +926 @@ class WanTransformer3DModel(ModelMixin, ConfigMixin, FromOriginalModelMixin):
+-                    freqs=self.freqs,
++                    freqs=freqs,
+diff --git a/models/wan_vae3_8.py b/models/wan_vae3_8.py
+index e7898d0..1bef7e6 100644
+--- a/models/wan_vae3_8.py
++++ b/models/wan_vae3_8.py
+@@ -6 +6,2 @@ import torch
+-import torch.cuda.amp as amp
++from utils.runtime import ACCELERATOR
++amp = ACCELERATOR.amp
+diff --git a/pipeline/pipeline_causal_camera.py b/pipeline/pipeline_causal_camera.py
+index 10fc5af..d216162 100755
+--- a/pipeline/pipeline_causal_camera.py
++++ b/pipeline/pipeline_causal_camera.py
+@@ -2,0 +3 @@ import torch
++from utils.runtime import ACCELERATOR
+@@ -80,6 +81,6 @@ class CausalCameraInferencePipeline(torch.nn.Module):
+-            init_start = torch.cuda.Event(enable_timing=True)
+-            init_end = torch.cuda.Event(enable_timing=True)
+-            diffusion_start = torch.cuda.Event(enable_timing=True)
+-            diffusion_end = torch.cuda.Event(enable_timing=True)
+-            vae_start = torch.cuda.Event(enable_timing=True)
+-            vae_end = torch.cuda.Event(enable_timing=True)
++            init_start = ACCELERATOR.Event(enable_timing=True)
++            init_end = ACCELERATOR.Event(enable_timing=True)
++            diffusion_start = ACCELERATOR.Event(enable_timing=True)
++            diffusion_end = ACCELERATOR.Event(enable_timing=True)
++            vae_start = ACCELERATOR.Event(enable_timing=True)
++            vae_end = ACCELERATOR.Event(enable_timing=True)
+@@ -87,2 +88,2 @@ class CausalCameraInferencePipeline(torch.nn.Module):
+-            block_start = torch.cuda.Event(enable_timing=True)
+-            block_end = torch.cuda.Event(enable_timing=True)
++            block_start = ACCELERATOR.Event(enable_timing=True)
++            block_end = ACCELERATOR.Event(enable_timing=True)
+@@ -143 +144 @@ class CausalCameraInferencePipeline(torch.nn.Module):
+-            torch.cuda.synchronize()
++            ACCELERATOR.synchronize()
+@@ -230 +231 @@ class CausalCameraInferencePipeline(torch.nn.Module):
+-                torch.cuda.synchronize()
++                ACCELERATOR.synchronize()
+@@ -237 +238 @@ class CausalCameraInferencePipeline(torch.nn.Module):
+-            torch.cuda.synchronize()
++            ACCELERATOR.synchronize()
+@@ -247 +248 @@ class CausalCameraInferencePipeline(torch.nn.Module):
+-            torch.cuda.synchronize()
++            ACCELERATOR.synchronize()
+diff --git a/pipeline/pipeline_dreamxworld.py b/pipeline/pipeline_dreamxworld.py
+index cd7f8b0..1f7af2d 100644
+--- a/pipeline/pipeline_dreamxworld.py
++++ b/pipeline/pipeline_dreamxworld.py
+@@ -7,0 +8 @@ import torch
++from utils.runtime import ACCELERATOR
+@@ -792 +793 @@ class Wan2_2_CameraPipeline(DiffusionPipeline):
+-                with torch.cuda.amp.autocast(dtype=weight_dtype), torch.cuda.device(device=device):
++                with ACCELERATOR.amp.autocast(dtype=weight_dtype), ACCELERATOR.device(device=device):
+diff --git a/utils/memory.py b/utils/memory.py
+index c9758df..43e6d49 100755
+--- a/utils/memory.py
++++ b/utils/memory.py
+@@ -5,0 +6 @@ import torch
++from utils.runtime import ACCELERATOR, device as runtime_device
+@@ -9 +10 @@ cpu = torch.device('cpu')
+-gpu = torch.device(f'cuda:{torch.cuda.current_device()}')
++gpu = runtime_device()
+@@ -76 +77 @@ def get_cuda_free_memory_gb(device=None):
+-    memory_stats = torch.cuda.memory_stats(device)
++    memory_stats = ACCELERATOR.memory_stats(device)
+@@ -79 +80 @@ def get_cuda_free_memory_gb(device=None):
+-    bytes_free_cuda, _ = torch.cuda.mem_get_info(device)
++    bytes_free_cuda, _ = ACCELERATOR.mem_get_info(device)
+@@ -90 +91 @@ def move_model_to_device_with_memory_preservation(model, target_device, preserve
+-            torch.cuda.empty_cache()
++            ACCELERATOR.empty_cache()
+@@ -97 +98 @@ def move_model_to_device_with_memory_preservation(model, target_device, preserve
+-    torch.cuda.empty_cache()
++    ACCELERATOR.empty_cache()
+@@ -106 +107 @@ def offload_model_from_device_for_memory_preservation(model, target_device, pres
+-            torch.cuda.empty_cache()
++            ACCELERATOR.empty_cache()
+@@ -113 +114 @@ def offload_model_from_device_for_memory_preservation(model, target_device, pres
+-    torch.cuda.empty_cache()
++    ACCELERATOR.empty_cache()
+@@ -123 +124 @@ def unload_complete_models(*args):
+-    torch.cuda.empty_cache()
++    ACCELERATOR.empty_cache()
+diff --git a/utils/misc.py b/utils/misc.py
+index 94cf29f..7ba4faa 100755
+--- a/utils/misc.py
++++ b/utils/misc.py
+@@ -3,0 +4 @@ import torch
++from utils.runtime import ACCELERATOR
+@@ -19 +20 @@ def set_seed(seed: int, deterministic: bool = False):
+-    torch.cuda.manual_seed_all(seed)
++    ACCELERATOR.manual_seed_all(seed)
+diff --git a/utils/postprocess.py b/utils/postprocess.py
+index 9abe7d5..c587aa0 100644
+--- a/utils/postprocess.py
++++ b/utils/postprocess.py
+@@ -12 +12 @@ import torch.nn.functional as F
+-def postprocess_video_frames(video_tensor, reference_frame=None,
++def _postprocess_video_frames_reference(video_tensor, reference_frame=None,
+@@ -75,0 +76,11 @@ def postprocess_video_frames(video_tensor, reference_frame=None,
++
++
++def postprocess_video_frames(video_tensor, reference_frame=None,
++                             color_correction_strength=0.3):
++    """Use chunk-parallel CPU correction when eligible; retain upstream fallback."""
++    from utils.cpu_postprocess import can_parallelize, postprocess_cpu
++
++    if can_parallelize(video_tensor, reference_frame, color_correction_strength):
++        return postprocess_cpu(video_tensor, reference_frame, color_correction_strength)
++    return _postprocess_video_frames_reference(
++        video_tensor, reference_frame, color_correction_strength)
+diff --git a/utils/utils.py b/utils/utils.py
+index 8b203c6..41ca3fc 100755
+--- a/utils/utils.py
++++ b/utils/utils.py
+@@ -11,0 +12 @@ import torch
++from utils.runtime import ACCELERATOR, DEVICE_TYPE
+@@ -387 +388 @@ def timer_record(model_name=""):
+-            torch.cuda.synchronize()
++            ACCELERATOR.synchronize()
+@@ -390 +391 @@ def timer_record(model_name=""):
+-            torch.cuda.synchronize()
++            ACCELERATOR.synchronize()
+@@ -437,0 +439,3 @@ def get_autocast_dtype():
++    if DEVICE_TYPE == "npu":
++        return (torch.bfloat16 if ACCELERATOR.is_available() and ACCELERATOR.is_bf16_supported()
++                else torch.float16)
+diff --git a/utils/wan_wrapper.py b/utils/wan_wrapper.py
+index a0e75ab..2ee6c45 100755
+--- a/utils/wan_wrapper.py
++++ b/utils/wan_wrapper.py
+@@ -0,0 +1 @@
++from wan.npu_ops import to_fp64
+@@ -33 +34 @@ class WanTextEncoder(torch.nn.Module):
+-        return torch.cuda.current_device()
++        return next(self.text_encoder.parameters()).device
+@@ -139 +140 @@ class WanDiffusionCameraWrapper(torch.nn.Module):
+-            lambda x: x.double().to(flow_pred.device),
++            lambda x: to_fp64(x).to(flow_pred.device),
+diff --git a/wan/modules/attention.py b/wan/modules/attention.py
+index 8845659..0f37ac1 100755
+--- a/wan/modules/attention.py
++++ b/wan/modules/attention.py
+@@ -59,0 +60,5 @@ def flash_attention(
++    if q.device.type == 'npu':
++        from wan.npu_ops import attention as npu_attention
++        return npu_attention(q, k, v, q_lens, k_lens, dropout_p,
++                             softmax_scale, q_scale, causal, window_size,
++                             deterministic, dtype)
+@@ -153,0 +159,5 @@ def attention(
++    if q.device.type == 'npu':
++        from wan.npu_ops import attention as npu_attention
++        return npu_attention(q, k, v, q_lens, k_lens, dropout_p,
++                             softmax_scale, q_scale, causal, window_size,
++                             deterministic, dtype)
+diff --git a/wan/modules/causal_camera_model_2_2_prope_infinity.py b/wan/modules/causal_camera_model_2_2_prope_infinity.py
+index 8eedf6e..b3ef7d8 100644
+--- a/wan/modules/causal_camera_model_2_2_prope_infinity.py
++++ b/wan/modules/causal_camera_model_2_2_prope_infinity.py
+@@ -0,0 +1,2 @@
++from wan.npu_ops import to_fp64, rope_apply as npu_rope_apply
++from wan.npu_ops import cat_complex_frequencies, index_complex_frequencies
+@@ -30,0 +33,2 @@ def block_relativistic_rope(x, grid_sizes, freqs, start_frame=0, relative_frame_
++    if x.device.type == 'npu':
++        return npu_rope_apply(x, grid_sizes, freqs, start_frame, relative_frame_indices)
+@@ -37 +41 @@ def block_relativistic_rope(x, grid_sizes, freqs, start_frame=0, relative_frame_
+-        x_i = torch.view_as_complex(x[i, :seq_len].to(torch.float64).reshape(
++        x_i = torch.view_as_complex(to_fp64(x[i, :seq_len]).reshape(
+@@ -42 +46 @@ def block_relativistic_rope(x, grid_sizes, freqs, start_frame=0, relative_frame_
+-            freqs_temporal = freqs[0][frame_indices].view(f, 1, 1, -1).expand(f, h, w, -1)
++            freqs_temporal = index_complex_frequencies(freqs[0], frame_indices).view(f, 1, 1, -1).expand(f, h, w, -1)
+@@ -46 +50 @@ def block_relativistic_rope(x, grid_sizes, freqs, start_frame=0, relative_frame_
+-        freqs_i = torch.cat([
++        freqs_i = cat_complex_frequencies([
+@@ -598,2 +602,12 @@ class CausalWanModel(ModelMixin, ConfigMixin):
+-        if self.freqs.device != device:
+-            self.freqs = self.freqs.to(device)
++        if device.type == 'npu':
++            # Round the small upstream FP64 table once, before transfer.
++            # Keep FP32 despite model.bfloat16(); this is not a model buffer.
++            cached = getattr(self, '_npu_rope_freqs', None)
++            if cached is None or cached.device != device:
++                self._npu_rope_freqs = torch.view_as_real(
++                    self.freqs.cpu()).float().to(device)
++            freqs = self._npu_rope_freqs
++        else:
++            if self.freqs.device != device:
++                self.freqs = self.freqs.to(device)
++            freqs = self.freqs
+@@ -637 +651 @@ class CausalWanModel(ModelMixin, ConfigMixin):
+-            e=e0, seq_lens=seq_lens, grid_sizes=grid_sizes, freqs=self.freqs,
++            e=e0, seq_lens=seq_lens, grid_sizes=grid_sizes, freqs=freqs,
+diff --git a/wan/modules/model_2_2.py b/wan/modules/model_2_2.py
+index e03f1ba..151e8d2 100644
+--- a/wan/modules/model_2_2.py
++++ b/wan/modules/model_2_2.py
+@@ -0,0 +1 @@
++from wan.npu_ops import to_fp64, rms_norm
+@@ -18 +19 @@ def sinusoidal_embedding_1d(dim, position):
+-    position = position.type(torch.float64)
++    position = to_fp64(position)
+@@ -22 +23 @@ def sinusoidal_embedding_1d(dim, position):
+-        position, torch.pow(10000, -torch.arange(half).to(position).div(half)))
++        position, torch.pow(10000, -to_fp64(torch.arange(half)).to(position.device).div(half)))
+@@ -51 +52 @@ def rope_apply(x, grid_sizes, freqs):
+-        x_i = torch.view_as_complex(x[i, :seq_len].to(torch.float64).reshape(
++        x_i = torch.view_as_complex(to_fp64(x[i, :seq_len]).reshape(
+@@ -81,0 +83,2 @@ class WanRMSNorm(nn.Module):
++        if x.device.type == 'npu':
++            return rms_norm(x, self.weight, self.eps, upcast=False)
+diff --git a/wan/modules/t5.py b/wan/modules/t5.py
+index c841b04..f5c709c 100755
+--- a/wan/modules/t5.py
++++ b/wan/modules/t5.py
+@@ -478 +478 @@ class T5EncoderModel:
+-        device=torch.cuda.current_device(),
++        device=None,
+@@ -482,0 +483,3 @@ class T5EncoderModel:
++        if device is None:
++            from utils.runtime import device as runtime_device
++            device = runtime_device()
+diff --git a/wan/modules/vae_2_2.py b/wan/modules/vae_2_2.py
+index 9540068..976f295 100644
+--- a/wan/modules/vae_2_2.py
++++ b/wan/modules/vae_2_2.py
+@@ -5 +5 @@ import torch
+-import torch.cuda.amp as amp
++from utils.runtime import DEVICE_TYPE
+@@ -935 +935 @@ class Wan2_2_VAE:
+-        device="cuda",
++        device=DEVICE_TYPE,
+@@ -1065 +1065 @@ class Wan2_2_VAE:
+-            with amp.autocast(dtype=self.dtype):
++            with torch.amp.autocast(torch.device(self.device).type, dtype=self.dtype):
+@@ -1079 +1079 @@ class Wan2_2_VAE:
+-            with amp.autocast(dtype=self.dtype):
++            with torch.amp.autocast(torch.device(self.device).type, dtype=self.dtype):

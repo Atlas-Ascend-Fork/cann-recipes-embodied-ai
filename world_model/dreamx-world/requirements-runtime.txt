@@ -1,0 +1,18 @@
+-c constraints-npu.txt
+# Framework dependencies installed inside the model Conda environment.
+torch
+torch-npu
+torchvision
+torchaudio
+# Required when importing torch-npu.
+pyyaml
+packaging
+# Python dependencies used by the CANN operator tools.
+attrs
+cloudpickle
+decorator
+ml-dtypes
+numpy
+psutil
+scipy
+tornado

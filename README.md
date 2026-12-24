@@ -134,6 +134,8 @@ flowchart TB
 | [在线推理](world_model/cosmos-transfer2.5/README.md) | Atlas A3 | 在线推理 | Cosmos世界基础模型，支持多控制信号(深度图/语义分割/边缘检测等)的视频风格转换。 | - |
 | **Cosmos3** | | | | |
 | [推理](world_model/cosmos3/README.md) | Atlas A3 | 推理 | Cosmos世界基础模型，支持文生视频、图生视频、视频生视频等多模态视频生成任务。 | - |
+| **DreamX-World** | | | | |
+| [推理](world_model/dreamx-world/README.md) | Ascend 910B3 | 图像、文本及相机动作条件视频生成 | 支持 5B 自回归与 5B-Cam 推理，提供融合 Attention/RMSNorm、FP32 RoPE、CPU 颜色后处理及 Cam 多卡并行适配。 | [已验证配置与计时](docs/world_model/dreamx-world/README.md#验证说明) |
 | **AgiBot Arm World Model** | | | | |
 | [训练](world_model/agibot-arm-world-model/train) | Atlas A2 | 训练 | 基于 Wan2.1-Fun-V1.1-1.3B-Control 在 AgiBotWorld 数据集上微调的机械臂世界模型，支持文本/参考图/动作轨迹条件，默认 8 卡训练。 | - |
 | [在线推理](world_model/agibot-arm-world-model/infer_with_torch) | Atlas A2 | 在线推理 | 基于 PyTorch 的分块自回归推理，支持文本与轨迹引导的机械臂视频生成。 | - |
@@ -242,7 +244,8 @@ flowchart TB
 │   │   └─internvla-n1                          # InternVLA-N1相关文档
 │   │       └─infer_with_torch
 │   └─world_model                               # 世界模型文档目录
-│       └─Cosmos                                # Cosmos相关文档
+│       ├─Cosmos                                # Cosmos相关文档
+│       └─dreamx-world                          # DreamX-World运行、适配及验证文档
 ├─manipulation                                  # 操作类模型目录
 │   ├─being-h0.5                                # Being-H0.5跨具身VLA样例
 │   │   ├─common                                # 公共源码与组装规则
@@ -283,6 +286,7 @@ flowchart TB
 │   ├─cosmos-predict2.5                         # Cosmos-Predict2.5-2B世界模型
 │   ├─cosmos-transfer2.5                        # Cosmos-Transfer2.5-2B世界模型
 │   ├─cosmos3                                   # Cosmos3 世界模型
+│   ├─dreamx-world                              # DreamX-World 5B AR/Cam 昇腾推理
 │   └─agibot-arm-world-model                    # AgiBot 机械臂世界模型 (Wan2.1-Fun-V1.1-1.3B-Control)
 │       ├─train                                 # AgiBot 训练样例
 │       └─infer_with_torch                      # AgiBot torch 推理样例

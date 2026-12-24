@@ -1,0 +1,7 @@
+{
+  "platform": "Ascend 910B3 64 GiB / aarch64",
+  "python": "3.12",
+  "cann": "8.5.2",
+  "environment_manager": "conda",
+  "package_constraints": "constraints-npu.txt"
+}

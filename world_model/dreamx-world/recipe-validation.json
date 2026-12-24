@@ -1,0 +1,769 @@
+{
+  "schema_version": 3,
+  "checked_on": "2026-10-23",
+  "status": "passed_with_documented_limits",
+  "upstream": {
+    "url": "https://github.com/AMAP-ML/DreamX-World.git",
+    "commit": "a1f4c6e5e45600718e5236955f2e0702e53fc275"
+  },
+  "manifest_sha256": "120d77429552b26ec45143f02f950775a95588392bc7440799d5714a9cae18af",
+  "environment": "environment.json",
+  "weight_revisions": "weights.json",
+  "checks": {
+    "dependency-resolution": {
+      "status": "passed",
+      "scope": "Both requirements groups resolve against installed packages with pip --dry-run --no-index"
+    },
+    "deployment": {
+      "status": "passed",
+      "device_count": 0
+    },
+    "recipe-cpu": {
+      "status": "passed",
+      "device_count": 0
+    },
+    "postprocess": {
+      "status": "passed",
+      "device_count": 0
+    },
+    "ulysses-fsdp": {
+      "status": "passed",
+      "device_count": 2
+    },
+    "runtime": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "attention": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "rmsnorm": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "ring": {
+      "status": "passed",
+      "device_count": 2
+    },
+    "ar-rope": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "ar-backbone": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "cam": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "modes": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "lora": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "auxiliary": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "inference_ar_forcing.py-help": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "inference_dreamx5b.py-help": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "cam-ring-full": {
+      "status": "passed",
+      "device_count": 2
+    },
+    "cam-full-modes": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "cam-ulysses-fsdp-full": {
+      "status": "passed",
+      "device_count": 2
+    },
+    "cam-hybrid-full": {
+      "status": "passed",
+      "device_count": 4
+    },
+    "example-ar": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "example-cam": {
+      "status": "passed",
+      "device_count": 1
+    },
+    "shell-syntax": {
+      "status": "passed"
+    },
+    "pip-check": {
+      "status": "passed"
+    },
+    "installer-dry-run": {
+      "status": "passed"
+    },
+    "deployment-relocated": {
+      "status": "passed",
+      "scope": "world_model/dreamx-world relocation; fresh apply, idempotence, rollback and shell dispatch"
+    },
+    "target-pre-commit": {
+      "status": "passed",
+      "target_tree_sha": "89fa8aec52b920acc351c9aa4586db7e20683092",
+      "large_file_exclusions": [],
+      "scope": "Unmodified GitCode target configuration; GIF previews are external attachments; no media binaries in the PR"
+    },
+    "hybrid": {
+      "status": "passed",
+      "device_count": 4
+    }
+  },
+  "file_coverage": {
+    "pipeline/pipeline_causal_camera.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-backbone",
+      "example-ar"
+    ],
+    "utils/memory.py": [
+      "deployment",
+      "recipe-cpu",
+      "auxiliary",
+      "example-ar"
+    ],
+    "utils/wan_wrapper.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-backbone",
+      "example-ar"
+    ],
+    "wan/modules/attention.py": [
+      "deployment",
+      "recipe-cpu",
+      "attention",
+      "ar-backbone",
+      "cam",
+      "example-ar",
+      "example-cam"
+    ],
+    "wan/modules/causal_camera_model_2_2_prope_infinity.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-backbone",
+      "ar-rope",
+      "rmsnorm",
+      "lora",
+      "example-ar"
+    ],
+    "wan/modules/model_2_2.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-backbone",
+      "ar-rope",
+      "rmsnorm",
+      "lora",
+      "example-ar"
+    ],
+    "wan/modules/t5.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-backbone",
+      "example-ar"
+    ],
+    "inference_ar_forcing.py": [
+      "deployment",
+      "recipe-cpu",
+      "inference_ar_forcing.py-help",
+      "auxiliary",
+      "example-ar"
+    ],
+    "utils/misc.py": [
+      "deployment",
+      "recipe-cpu",
+      "auxiliary",
+      "example-ar"
+    ],
+    "utils/runtime.py": [
+      "deployment",
+      "recipe-cpu",
+      "runtime",
+      "auxiliary",
+      "example-ar",
+      "example-cam"
+    ],
+    "wan/npu_ops.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-backbone",
+      "cam",
+      "auxiliary"
+    ],
+    "dist/fsdp.py": [
+      "deployment",
+      "recipe-cpu",
+      "ulysses-fsdp",
+      "cam-ulysses-fsdp-full"
+    ],
+    "dist/fuser.py": [
+      "deployment",
+      "recipe-cpu",
+      "ulysses-fsdp",
+      "ring",
+      "hybrid",
+      "cam-ring-full",
+      "cam-hybrid-full",
+      "cam-ulysses-fsdp-full"
+    ],
+    "dist/wan_xfuser.py": [
+      "deployment",
+      "recipe-cpu",
+      "ulysses-fsdp",
+      "ring",
+      "hybrid",
+      "cam-ring-full",
+      "cam-hybrid-full",
+      "cam-ulysses-fsdp-full"
+    ],
+    "inference_dreamx5b.py": [
+      "deployment",
+      "recipe-cpu",
+      "inference_dreamx5b.py-help",
+      "auxiliary",
+      "cam-full-modes",
+      "example-cam"
+    ],
+    "models/attention_utils.py": [
+      "deployment",
+      "recipe-cpu",
+      "cam",
+      "modes",
+      "lora",
+      "cam-full-modes",
+      "example-cam"
+    ],
+    "models/wan_transformer3d.py": [
+      "deployment",
+      "recipe-cpu",
+      "cam",
+      "modes",
+      "lora",
+      "cam-full-modes",
+      "example-cam"
+    ],
+    "models/wan_vae3_8.py": [
+      "deployment",
+      "recipe-cpu",
+      "cam-full-modes",
+      "example-cam",
+      "cam-hybrid-full"
+    ],
+    "pipeline/pipeline_dreamxworld.py": [
+      "deployment",
+      "recipe-cpu",
+      "cam-full-modes",
+      "example-cam",
+      "cam-hybrid-full"
+    ],
+    "wan/npu_backend/__init__.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-backbone",
+      "cam",
+      "auxiliary"
+    ],
+    "wan/npu_backend/attention.py": [
+      "deployment",
+      "recipe-cpu",
+      "attention",
+      "ar-backbone",
+      "cam",
+      "example-ar",
+      "example-cam"
+    ],
+    "wan/npu_backend/precision.py": [
+      "deployment",
+      "recipe-cpu",
+      "auxiliary",
+      "ar-backbone",
+      "modes",
+      "ulysses-fsdp"
+    ],
+    "wan/npu_backend/rotary.py": [
+      "deployment",
+      "recipe-cpu",
+      "ar-rope",
+      "cam",
+      "hybrid"
+    ],
+    "utils/postprocess.py": [
+      "deployment",
+      "recipe-cpu",
+      "postprocess",
+      "example-ar"
+    ],
+    "utils/cpu_postprocess.py": [
+      "deployment",
+      "recipe-cpu",
+      "postprocess",
+      "example-ar"
+    ],
+    "wan/npu_backend/normalization.py": [
+      "deployment",
+      "recipe-cpu",
+      "rmsnorm",
+      "cam",
+      "example-ar",
+      "example-cam"
+    ],
+    "inference_ar_forcing.sh": [
+      "deployment",
+      "recipe-cpu",
+      "shell-syntax"
+    ],
+    "inference_dreamx_5b.sh": [
+      "deployment",
+      "recipe-cpu",
+      "shell-syntax"
+    ],
+    "wan/npu_backend/parallel.py": [
+      "deployment",
+      "recipe-cpu",
+      "ulysses-fsdp",
+      "ring",
+      "hybrid",
+      "cam-ring-full",
+      "cam-hybrid-full",
+      "cam-ulysses-fsdp-full"
+    ],
+    "wan/npu_backend/compilation.py": [
+      "deployment",
+      "recipe-cpu",
+      "modes",
+      "cam-full-modes"
+    ],
+    "utils/utils.py": [
+      "deployment",
+      "recipe-cpu",
+      "auxiliary",
+      "example-cam"
+    ],
+    "wan/modules/vae_2_2.py": [
+      "deployment",
+      "recipe-cpu",
+      "auxiliary",
+      "example-cam"
+    ]
+  },
+  "numerical_summary": {
+    "attention": {
+      "status": "passed",
+      "scope": "Direct/general path equality, ragged lengths, causal/window masks, empty rows and invalid options",
+      "production_window_errors": [
+        {
+          "batch": 1,
+          "tokens": 18480,
+          "max_abs": 0.0
+        },
+        {
+          "batch": 2,
+          "tokens": 18480,
+          "max_abs": 0.0
+        }
+      ]
+    },
+    "postprocess": {
+      "status": "passed",
+      "cases": 72,
+      "all_bitwise_equal": true,
+      "workers": 4,
+      "fallback_and_worker_exception": "passed",
+      "full_resolution": {
+        "shape": [
+          1,
+          33,
+          704,
+          1280,
+          3
+        ],
+        "opencv_threads": 192,
+        "reference_s": 11.281553433043882,
+        "parallel_s": 4.2334857700625435,
+        "float32_bitwise_equal": true
+      }
+    },
+    "ar-backbone": {
+      "status": "passed",
+      "scope": [
+        "actual two-layer causal backbone",
+        "PRoPE camera conditioning",
+        "four chunks and rolling KV eviction",
+        "variable-length attention",
+        "flow-to-x0 conversion",
+        "pipeline imports"
+      ],
+      "chunks": 4,
+      "max_abs_error": 0.0048828125
+    },
+    "ar-rope": {
+      "status": "passed",
+      "cases": 12,
+      "max_abs_error_by_dtype": {
+        "torch.bfloat16": 0.015625,
+        "torch.float32": 4.76837158203125e-07
+      }
+    },
+    "rmsnorm": {
+      "status": "passed",
+      "fallbacks": [
+        "CPU",
+        "empty",
+        "mixed dtype",
+        "autograd and gradients"
+      ],
+      "max_abs_error_by_dtype": {
+        "torch.bfloat16": 0.03125,
+        "torch.float32": 1.430511474609375e-06
+      },
+      "paired_benchmarks": [
+        {
+          "shape": [
+            1,
+            2640,
+            3072
+          ],
+          "original_median_ms": 0.12752653177206716,
+          "fused_median_ms": 0.07553898418943088
+        },
+        {
+          "shape": [
+            1,
+            2640,
+            768
+          ],
+          "original_median_ms": 0.10742078496453662,
+          "fused_median_ms": 0.0754664846075078
+        },
+        {
+          "shape": [
+            1,
+            512,
+            3072
+          ],
+          "original_median_ms": 0.10694793309085071,
+          "fused_median_ms": 0.07398831464039783
+        }
+      ],
+      "benchmark_method": {
+        "dtype": "torch.bfloat16",
+        "warmup_calls_per_implementation": 10,
+        "paired_samples": 6,
+        "calls_per_sample": 30,
+        "statistic": "median of synchronized host wall time per call, includes dispatch",
+        "scope": "AR expression versus final fused implementation; not whole-model speedup"
+      },
+      "note": "BF16 fusion changes intermediate rounding; error maxima are observations, acceptance assertions are defined in scripts/check_rmsnorm_npu.py"
+    },
+    "cam": {
+      "status": "passed",
+      "rmsnorm_max_abs_error_by_dtype": {
+        "torch.bfloat16": 0.03125,
+        "torch.float32": 1.9073486328125e-06
+      },
+      "rope_max_abs_error_by_dtype": {
+        "torch.bfloat16": 0.015625,
+        "torch.float32": 4.76837158203125e-07
+      },
+      "backbone_cases": 3,
+      "backbone_max_abs_error": 0.0024902820587158203,
+      "fallbacks": [
+        "CPU",
+        "empty",
+        "mixed dtype",
+        "FP16",
+        "autograd"
+      ]
+    },
+    "modes": {
+      "model_offload": {
+        "status": "passed",
+        "max_abs_error": 0.0
+      },
+      "sequential_offload": {
+        "status": "passed",
+        "max_abs_error": 0.0
+      },
+      "compile": {
+        "status": "passed",
+        "max_abs_error": 0.00390625,
+        "torchair_graphs_executed": true
+      },
+      "FlowMatchEulerDiscreteScheduler": {
+        "status": "passed",
+        "max_abs_error": 0.0
+      },
+      "FlowUniPCMultistepScheduler": {
+        "status": "passed",
+        "max_abs_error": 5.960464477539063e-08
+      },
+      "FlowDPMSolverMultistepScheduler": {
+        "status": "passed",
+        "max_abs_error": 0.0
+      }
+    },
+    "lora": {
+      "status": "passed",
+      "scope": "synthetic LoRA load/merge/unmerge and real AR target modules; not pretrained adapter quality",
+      "checks": [
+        {
+          "kind": "cam_merge",
+          "max_abs": 1.4901161193847656e-08
+        },
+        {
+          "kind": "cam_unmerge",
+          "max_abs": 1.4901161193847656e-08
+        },
+        {
+          "kind": "ar_peft",
+          "linear_modules": 28,
+          "max_abs": 0.0
+        }
+      ]
+    },
+    "auxiliary": {
+      "status": "passed",
+      "direct_vae_device": "npu",
+      "runtime_checks": [
+        "FP64 widening and complex concat/index",
+        "dynamic parameter swap",
+        "memory query and model move/offload",
+        "seed reproducibility",
+        "AR multiprocess and Cam Plucker/FP8 rejection before loading"
+      ],
+      "encode_decode_max_abs": 0.0,
+      "decoded_shape": [
+        3,
+        1,
+        64,
+        128
+      ],
+      "autocast_dtype": "bfloat16",
+      "timer_syncs": 2,
+      "scope": "Full VAE weights; Excel writer mocked, not validated"
+    },
+    "ulysses-fsdp": {
+      "status": "passed",
+      "ranks": 2,
+      "ulysses": 2,
+      "ring": 1,
+      "fsdp": true,
+      "max_abs_error_by_check": {
+        "attention": 0.0,
+        "cam_backbone": 0.0,
+        "ragged_rope_padding": 0.0,
+        "text_encoder_fsdp": 0.0
+      }
+    },
+    "ring": {
+      "status": "passed",
+      "ranks": 2,
+      "ulysses": 1,
+      "ring": 2,
+      "fsdp": false,
+      "max_abs_error_by_check": {
+        "attention": 0.00390625,
+        "cam_backbone": 0.00390625,
+        "ragged_rope_padding": 0.0
+      }
+    },
+    "hybrid": {
+      "status": "passed",
+      "ranks": 4,
+      "ulysses": 2,
+      "ring": 2,
+      "fsdp": false,
+      "max_abs_error_by_check": {
+        "attention": 0.00390625,
+        "cam_backbone": 0.00390625,
+        "ragged_rope_padding": 0.0
+      }
+    }
+  },
+  "full_weight_defaults": {
+    "input": "examples/input.json",
+    "seed": 42,
+    "dtype": "bfloat16",
+    "guidance_scale": 3.0,
+    "shift": 3.0,
+    "sampler": "Flow",
+    "cam_method": "prope"
+  },
+  "full_weight_videos": [
+    {
+      "case": "cam-hybrid-full",
+      "frames": 13,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 1301279,
+      "sha256": "0d0ba906c9b3d16791d9e85a9f88114ce72cf23a8fe9bd2f25335bdbe3b53766",
+      "steps": 4,
+      "ulysses": 2,
+      "ring": 2
+    },
+    {
+      "case": "cam-ring-full",
+      "frames": 13,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 1303742,
+      "sha256": "4eb2d0fe69386a05f7a198c807c19daa29a8e4267fc6bcf4c341e7f3d081b9ac",
+      "steps": 4,
+      "ulysses": 1,
+      "ring": 2
+    },
+    {
+      "case": "cam-ulysses-fsdp-full",
+      "frames": 13,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 1302566,
+      "sha256": "47737d04c59d01157cdab5155055e6e002df728db44ef317cd86df83a97369f6",
+      "steps": 4,
+      "ulysses": 2,
+      "ring": 1,
+      "fsdp": [
+        "dit",
+        "text_encoder"
+      ]
+    },
+    {
+      "case": "example-ar",
+      "frames": 81,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 3460973,
+      "sha256": "6780ffe6bd3468f55325373e9a73abd7b2e2dee3d71ee1b4bf6e341bf62f9f0c",
+      "settings": "examples/timings.json#results.ar"
+    },
+    {
+      "case": "example-cam",
+      "frames": 81,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 4180415,
+      "sha256": "b4ecf2ecc1bc005ada30fc2611190f823d8426a95a07c20daa5778af708b218b",
+      "settings": "examples/timings.json#results.cam"
+    },
+    {
+      "case": "compiled-13f-4steps",
+      "frames": 13,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 1301767,
+      "sha256": "8b9664b9092166cced1b505e31435dbf4b872a7687ee214bd48272cf5e376fa5",
+      "steps": 4,
+      "compile_dit": true
+    },
+    {
+      "case": "dpmpp-13f-4steps",
+      "frames": 13,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 1263666,
+      "sha256": "1dace5b09cde98c8cefaa9daec9795f79f16cb4ea651c7b6ef78ff89c9cabd45",
+      "steps": 4,
+      "sampler": "Flow_DPM++"
+    },
+    {
+      "case": "model-offload-5f-2steps",
+      "frames": 5,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 347330,
+      "sha256": "7a40b068d346158d8a504d6ab59bab9646b0480799494c8f72921a4a9089a05d",
+      "steps": 2,
+      "memory_mode": "model_cpu_offload"
+    },
+    {
+      "case": "sequential-offload-5f-2steps",
+      "frames": 5,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 347330,
+      "sha256": "7a40b068d346158d8a504d6ab59bab9646b0480799494c8f72921a4a9089a05d",
+      "steps": 2,
+      "memory_mode": "sequential_cpu_offload"
+    },
+    {
+      "case": "unipc-13f-4steps",
+      "frames": 13,
+      "width": 1280,
+      "height": 704,
+      "fps": 16.0,
+      "bytes": 1244052,
+      "sha256": "e7908df0a2e77759e7382627008eb7781383f51e3c609ef61cdec1537bb4e5e6",
+      "steps": 4,
+      "sampler": "Flow_Unipc"
+    }
+  ],
+  "examples": "examples/timings.json",
+  "limitations": [
+    "FP8 conversion unsupported on this 910B3 stack",
+    "Pinned AR has no multiprocess sharding and Cam has no implemented Plucker control branch",
+    "Not all dtype/size/mode combinations or cross-node topologies are validated",
+    "No GPU/NPU perceptual quality equivalence or VBench rerun for this manifest; historical AR evaluation is documented separately in the historical performance and quality section of ../../docs/world_model/dreamx-world/README.md",
+    "LoRA uses synthetic adapters; optional Excel writer mocked",
+    "UniPC small-matrix solve falls back to CPU",
+    "Shell launchers syntax and device dispatch checked with a mocked interpreter; full inference executed via Python entrypoints",
+    "No actual CUDA hardware regression in this NPU/CPU validation",
+    "Existing Conda environment validated; installer dry-run and patch transactions tested, no new clean environment installation"
+  ],
+  "documentation_previews": {
+    "status": "passed",
+    "results": [
+      {
+        "variant": "ar",
+        "url": "https://raw.gitcode.com/Ea510chan/cann-recipes-embodied-ai/attachment/uploads/e80f70bc-083f-45aa-afc4-7fb2745df027/dreamx-world-5b-ar-ascend910b3-81frames-preview.gif",
+        "width": 256,
+        "height": 141,
+        "frames": 30,
+        "duration_ms": 5000,
+        "bytes": 425622,
+        "sha256": "34681e2ebef8bdaf4b629484ebdd88ef45242c53cd781fd7051ca741f93281f1",
+        "mp4_sha256": "6780ffe6bd3468f55325373e9a73abd7b2e2dee3d71ee1b4bf6e341bf62f9f0c"
+      },
+      {
+        "variant": "cam",
+        "url": "https://raw.gitcode.com/Ea510chan/cann-recipes-embodied-ai/attachment/uploads/7fa73f5b-0fda-4c64-b8a1-463a6c1eadae/dreamx-world-5b-cam-ascend910b3-81frames-preview.gif",
+        "width": 256,
+        "height": 141,
+        "frames": 30,
+        "duration_ms": 5000,
+        "bytes": 401026,
+        "sha256": "690475ae6bbf03ac0618a4fedccdea91da74637c848723278116ef7e174aeaf4",
+        "mp4_sha256": "b4ecf2ecc1bc005ada30fc2611190f823d8426a95a07c20daa5778af708b218b"
+      }
+    ]
+  },
+  "archived_evaluation": {
+    "results": "../../docs/world_model/dreamx-world/README.md",
+    "provenance": "../../docs/world_model/dreamx-world/README.md",
+    "current_manifest_remeasured": false
+  }
+}
