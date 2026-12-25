@@ -5,6 +5,7 @@
 - [2026/12] PointWorld 新增昇腾 Ascend 910B3 单卡[推理与训练适配](world_model/pointworld/README_zh.md)，保留 Small/DROID 模型的 M2 池化、相机掩码和监督语义，提供[验证记录与复现命令](world_model/pointworld/common/docs/VALIDATION_zh.md)。
 - [2026/12] FlashVLA π0.5 LIBERO 已支持在单张 Ascend 910B3 上执行原生 BF16 流式动作推理，提供[固定输入回放样例](manipulation/flashvla/README.md)。
 - [2026/11] TinyAstral 具身操作智能体在昇腾 Atlas A2 上新增[推理样例](manipulation/tinyastral/README.md)，0.8B–4B 的规划模型由 SGLang 昇腾后端部署、SAM3 感知服务基于 torch_npu 运行，harness 通过两个 HTTP 接口接入，权重无需转换，样例已开源。
+- [2026/11] LingBot-World 在昇腾 Atlas A2 上支持双卡视频生成，提供 Fast Cam、Base Cam 和 Base Act Preview 三种模型的[推理样例](world_model/lingbot-world/README.md)。
 - [2026/11] Cosmos3 在昇腾 Atlas A2/A3 上支持文生视频（T2V），并新增文本生图（T2I）和带音轨的文生视频（T2VS），运行命令与生成样例见[推理指南](world_model/cosmos3/README.md)。
 - [2026/11] 腾讯混元 HY-Embodied-0.5-X 新增 Atlas A2/A3 单卡 BF16 [图文推理与 EmbSpatial-Bench 评测样例](manipulation/hy-embodied-0.5-x/infer_with_torch/README.md)，支持 direct/thinking 和串行批量输入。
   现有 `torch.nn.GELU` 基线在 Atlas A3、BF16、单样本条件下，EmbSpatial-Bench 全量 Accuracy 为 **83.0495%**（3,640 题），平均吞吐为 **21.55 token/s**。
@@ -139,6 +140,8 @@ flowchart TB
 | **AgiBot Arm World Model** | | | | |
 | [训练](world_model/agibot-arm-world-model/train) | Atlas A2 | 训练 | 基于 Wan2.1-Fun-V1.1-1.3B-Control 在 AgiBotWorld 数据集上微调的机械臂世界模型，支持文本/参考图/动作轨迹条件，默认 8 卡训练。 | - |
 | [在线推理](world_model/agibot-arm-world-model/infer_with_torch) | Atlas A2 | 在线推理 | 基于 PyTorch 的分块自回归推理，支持文本与轨迹引导的机械臂视频生成。 | - |
+| **LingBot-World** | | | | |
+| [推理](world_model/lingbot-world/README.md) | Atlas A2 | 推理 | Fast Cam 分块生成、Base Cam 相机控制与 Base Act Preview 动作控制，支持双卡 FSDP/Ulysses。 | Fast Cam 首次生成 **69.609 s**（双卡，832×464，81 帧，2026-10-23 基线） |
 
 ### 导航模型 (Navigation)
 
@@ -245,7 +248,8 @@ flowchart TB
 │   │       └─infer_with_torch
 │   └─world_model                               # 世界模型文档目录
 │       ├─Cosmos                                # Cosmos相关文档
-│       └─dreamx-world                          # DreamX-World运行、适配及验证文档
+│       ├─dreamx-world                          # DreamX-World运行、适配及验证文档
+│       └─lingbot-world                         # LingBot-World运行、适配与验证说明
 ├─manipulation                                  # 操作类模型目录
 │   ├─being-h0.5                                # Being-H0.5跨具身VLA样例
 │   │   ├─common                                # 公共源码与组装规则
@@ -287,6 +291,7 @@ flowchart TB
 │   ├─cosmos-transfer2.5                        # Cosmos-Transfer2.5-2B世界模型
 │   ├─cosmos3                                   # Cosmos3 世界模型
 │   ├─dreamx-world                              # DreamX-World 5B AR/Cam 昇腾推理
+│   ├─lingbot-world                             # LingBot-World NPU 推理样例
 │   └─agibot-arm-world-model                    # AgiBot 机械臂世界模型 (Wan2.1-Fun-V1.1-1.3B-Control)
 │       ├─train                                 # AgiBot 训练样例
 │       └─infer_with_torch                      # AgiBot torch 推理样例

@@ -1,0 +1,14 @@
+--- a/diffusers/models/transformers/transformer_flux.py
++++ b/diffusers/models/transformers/transformer_flux.py
+@@ -357,11 +357,6 @@
+         if is_torch_npu_available():
+             from ..attention_processor import FluxAttnProcessor2_0_NPU
+
+-            deprecation_message = (
+-                "Defaulting to FluxAttnProcessor2_0_NPU for NPU devices will be removed. Attention processors "
+-                "should be set explicitly using the `set_attn_processor` method."
+-            )
+-            deprecate("npu_processor", "0.34.0", deprecation_message)
+             processor = FluxAttnProcessor2_0_NPU()
+         else:
+             processor = FluxAttnProcessor()

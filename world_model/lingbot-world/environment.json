@@ -1,0 +1,6 @@
+{
+  "platform": "Atlas A2 64 GiB / aarch64",
+  "python": "3.12",
+  "cann": "8.5.2",
+  "environment_manager": "conda"
+}

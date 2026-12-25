@@ -1,0 +1,10 @@
+{
+  "package": "diffusers",
+  "version": "0.35.2",
+  "file": "diffusers/models/transformers/transformer_flux.py",
+  "upstream_sha256": "4cb11dc29b7ef6efac0d4a6ea35e13f750b0cccb0f201745ace39446ec28e33e",
+  "sha256": "5bc271c240e6d030ca5ce7da1ebb6b6650c9ac5a1586c69d0d8755a0c3dc05f2",
+  "patch": "diffusers-0.35.2.patch",
+  "patch_sha256": "9e6ac1f0ae822a461774503e44f2d158931e27a22d52f6e49aaa93230235c7ee",
+  "reason": "Remove an expired deprecation guard that raises during NPU FluxSingleTransformerBlock construction; keep the selected processor and all computation unchanged."
+}

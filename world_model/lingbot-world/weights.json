@@ -1,0 +1,17 @@
+[
+  {
+    "directory": "LingBot-World-Fast",
+    "repository": "robbyant/lingbot-world-fast",
+    "revision": "b7a1db2da9bd3ba675ee01c228f41db0309b981e"
+  },
+  {
+    "directory": "lingbot-world-base-cam",
+    "repository": "robbyant/lingbot-world-base-cam",
+    "revision": "6fc824ffc338d64c97c77e2eb8c0f4cfc24d82bd"
+  },
+  {
+    "directory": "lingbot-world-base-act-preview",
+    "repository": "robbyant/lingbot-world-base-act-preview",
+    "revision": "8eb7b95a69cd4c5b61ebb47840f697d2e153ceb7"
+  }
+]

@@ -1,0 +1,30 @@
+Model source: https://github.com/Robbyant/lingbot-world.git
+Pinned upstream commit: a43bec7f8091c83e9b30b16b912f6fc906236fa6
+
+Patches and model-derived files retain their upstream notices and terms.
+The NPU recipe is distributed under the Apache License, Version 2.0 (LICENSE).
+Original copyright notices and third-party license terms remain applicable.
+No model weights or datasets are included. Model weights have separate terms.
+Upstream license copy: third_party_licenses/LingBot-World-LICENSE
+The overlays of wan/modules/animate/preprocess/sam_utils.py and
+wan/modules/animate/preprocess/video_predictor.py keep the upstream copyright
+line of the files they replace.
+
+SAM2 original source: https://github.com/facebookresearch/sam2
+Verified source commit: 2b90b9f5ceec907a1c18123530e92e794ad901a4
+Runtime distribution: sam2==1.1.0 on PyPI; distribution maintainer homepage:
+https://github.com/JinsuaFeito-dev/segment-anything-2
+Source archive SHA-256: 7e0ea252d43c10d853e3acfce0b5770ac683c30481bd6de311300e9d44f45b74
+The frame loaders and predictor state initialization adapt sam2/utils/misc.py
+and sam2/sam2_video_predictor.py via the pinned LingBot-World sources.
+The SAM2 builder and single-frame inference run from the installed package.
+The predictor source and LICENSE match the verified Meta version byte-for-byte.
+Copyright (c) Meta Platforms, Inc. and affiliates. Licensed under Apache License 2.0.
+License copy: third_party_licenses/SAM2-LICENSE
+Changes: portable hole filling and NPU rotary attention; external package globals are not replaced.
+
+Dependency patch: Hugging Face Diffusers 0.35.2
+Source: https://github.com/huggingface/diffusers/tree/v0.35.2
+Copyright 2025 The HuggingFace Team. Apache License 2.0.
+License copy: third_party_licenses/Diffusers-LICENSE
+Change: remove an expired NPU deprecation guard from the FLUX constructor.
