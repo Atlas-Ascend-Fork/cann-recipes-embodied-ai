@@ -147,7 +147,7 @@ The following table shows the time performance of LQC reinforcement learning tra
 | 4 | 12288 | 4.45 | 1.45 | 0.41 | 3.49 | 9.82 | 1.8 |
 | 8 | 12288 | 4.26 | 1.55 | 0.37 | 2.80 | 9.00 | 2.0 |
 
-In the table, num_envs is defined in cann-recipes-embodied-ai/locomotion/LQC/configs/<ROBOT>/env.yml. On the Ascend A2 (32 GB VRAM), the recommended maximum num_envs per card is 12288; exceeding this may cause out‑of‑memory errors.
+In the table, `num_envs` is defined in `cann-recipes-embodied-ai/locomotion/LQC/configs/<ROBOT>/env.yml`. On the Ascend A2 (32 GB VRAM), the recommended maximum `num_envs` per card is `12288`; exceeding this may cause out‑of‑memory errors.
 
 
 ## Inference

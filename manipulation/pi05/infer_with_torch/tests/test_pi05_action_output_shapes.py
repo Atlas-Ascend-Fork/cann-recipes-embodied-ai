@@ -19,22 +19,15 @@ import pytest
 import torch
 
 
-@pytest.fixture(params=["pi05", "xvla"])
-def comparison(request, monkeypatch):
-    repository = Path(__file__).resolve().parents[2]
-    kind = request.param
-    source = repository / "manipulation" / kind / "infer_with_torch" / f"verify_{kind}_accuracy_ascend.py"
+@pytest.fixture
+def comparison(monkeypatch):
+    source = Path(__file__).resolve().parents[1] / "verify_pi05_accuracy_ascend.py"
     monkeypatch.syspath_prepend(str(source.parent))
-    spec = importlib.util.spec_from_file_location(f"actual_{kind}_accuracy", source)
+    spec = importlib.util.spec_from_file_location("actual_pi05_accuracy", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert Path(module.__file__).resolve() == source
-    return kind, module.compare_actions
-
-
-def compare(comparison, reference, actual):
-    kind, function = comparison
-    return function(reference, actual, 3 if kind == "pi05" else 0.99)
+    return module.compare_actions
 
 
 @pytest.mark.parametrize("shape", [(3, 4), (1, 1, 3, 4), (1, 4, 3), (1, 3, 5)])
@@ -44,17 +37,17 @@ def test_different_output_shapes_return_false(comparison, shape):
         actual = reference.reshape(shape)
     else:
         actual = torch.ones(shape, dtype=torch.float32)
-    assert compare(comparison, reference, actual) is False
+    assert comparison(reference, actual, chunk_size=3) is False
 
 
 def test_equal_outputs_keep_success(comparison):
     reference = torch.arange(1, 13, dtype=torch.float32).reshape(1, 3, 4)
-    assert compare(comparison, reference, reference.clone()) is True
+    assert comparison(reference, reference.clone(), chunk_size=3) is True
 
 
 def test_opposite_outputs_keep_failure(comparison):
     reference = torch.arange(1, 13, dtype=torch.float32).reshape(1, 3, 4)
-    assert compare(comparison, reference, -reference) is False
+    assert comparison(reference, -reference, chunk_size=3) is False
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
@@ -62,4 +55,4 @@ def test_existing_nonfinite_rejection_is_preserved(comparison, value):
     reference = torch.ones((1, 3, 4), dtype=torch.float32)
     actual = reference.clone()
     actual[0, 0, 0] = value
-    assert compare(comparison, reference, actual) is False
+    assert comparison(reference, actual, chunk_size=3) is False

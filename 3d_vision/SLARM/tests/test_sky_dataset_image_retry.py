@@ -24,7 +24,7 @@ class RetryLimitExceeded(BaseException):
 
 @pytest.fixture(scope="module")
 def sky_module():
-    source = Path(__file__).resolve().parents[2] / "3d_vision/SLARM/tools/extract_sky.py"
+    source = Path(__file__).resolve().parents[1] / "tools/extract_sky.py"
     spec = importlib.util.spec_from_file_location("actual_extract_sky", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
